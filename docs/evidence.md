@@ -1,0 +1,49 @@
+# Local verification record
+
+Initial Linux lab run, 21 December 2026. Python 3.12.16, cryptography 51.0.1,
+FastAPI 0.168.3, pytest 9.2.0 and Ruff 0.17.8. Reproduce from the README.
+Tests use synthetic records and temporary databases. Hosted CI and the target
+CachyOS computer require separate verification.
+
+## Delivery and rejection
+
+The HTTPS experiment accepted 41 and 42. The subsequent retry of 41 returned its
+earlier outcome. The college still showed 42, out of service, with two accepted rows.
+
+The attack experiment instead starts with one accepted row at 41, available.
+Every row below left the sequence, status and accepted count unchanged.
+
+| Local input | Expected reason | Observed reason |
+| --- | --- | --- |
+| Change signed status, encrypt again | invalid_signature | invalid_signature |
+| Change only signature, encrypt again | invalid_signature | invalid_signature |
+| Revoke technician before first delivery of 42 | revoked_certificate | revoked_certificate |
+| Issue from a second test root | untrusted_chain | untrusted_chain |
+| Enrolled tech-02 claims tech-01 | identity_mismatch | identity_mismatch |
+| Corrupt encrypted delivery | invalid_encryption | invalid_encryption |
+| Manager tries to sign a repair | wrong_role | wrong_role |
+| Deliver unseen 40 after 41 | stale_sequence | stale_sequence |
+
+The first two cases use valid new encryption so that they reach signature
+verification. The encrypted-message test fails earlier. Raw test inputs never
+need to be printed by the server.
+
+## Six arrival orders
+
+Each trial starts with a new database. All three IDs differ and all three snapshots
+are authentic. The ID-only baseline is an in-memory simulation. The sequence-aware
+column uses the application verifier and SQLite. A write means one accepted snapshot.
+
+| Order | ID-only final | Writes | ID and sequence final | Writes |
+| --- | ---: | ---: | ---: | ---: |
+| 40, 41, 42 | 42 | 3 | 42 | 3 |
+| 40, 42, 41 | 41 | 3 | 42 | 2 |
+| 41, 40, 42 | 42 | 3 | 42 | 2 |
+| 41, 42, 40 | 40 | 3 | 42 | 2 |
+| 42, 40, 41 | 41 | 3 | 42 | 1 |
+| 42, 41, 40 | 40 | 3 | 42 | 1 |
+
+The prediction was 2/6 versus 6/6 correct final states. The measured results
+matched. The ID-only baseline ends on whatever arrives last. The sequence
+rule keeps the highest authorised snapshot. This small exhaustive case tests
+ordering of three complete messages, without estimating real-world attack rates.

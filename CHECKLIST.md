@@ -2,6 +2,7 @@
 
 Check off a result only after reproducing it. The eight categories follow the work plan.
 An early prototype can exercise a later category before the whole milestone is finished.
+See the [progress tracker](https://github.com/krishparajuli07-prog/HookPraman/issues/1) for the latest dated update.
 
 ## 1. Foundations and event design
 
@@ -39,7 +40,7 @@ An early prototype can exercise a later category before the whole milestone is f
 
 - [x] Provide terminal demonstrations and a CI workflow with a mandatory HTTPS test.
 - [ ] Build the repair desk and the read-only manager view.
-- [ ] Record a passing hosted GitHub Actions run.
+- [x] Record a passing hosted GitHub Actions run. [Run #1](https://github.com/krishparajuli07-prog/HookPraman/actions/runs/50820333988) passed all 49 tests.
 
 ## 7. Evaluation and report
 

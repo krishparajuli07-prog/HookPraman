@@ -1,5 +1,7 @@
 # HookPraman
 
+[![Verification](https://github.com/krishparajuli07-prog/HookPraman/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/krishparajuli07-prog/HookPraman/actions/workflows/ci.yml) · [Progress tracker](https://github.com/krishparajuli07-prog/HookPraman/issues/1) · [Test evidence](docs/evidence.md)
+
 **Can an authentic repair update put a faulty laptop back into circulation?**
 A college receives update 41 saying laptop L-07 is available, then update 42 reporting a new
 fault. The repair desk never received the first acknowledgement, so it sends 41 again.

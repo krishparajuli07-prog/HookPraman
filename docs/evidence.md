@@ -2,8 +2,9 @@
 
 Initial Linux lab run, 21 December 2026. Python 3.12.16, cryptography 51.0.1,
 FastAPI 0.168.3, pytest 9.2.0 and Ruff 0.17.8. Reproduce from the README.
-Tests use synthetic records and temporary databases. Hosted CI and the target
-CachyOS computer require separate verification.
+Tests use synthetic records and temporary databases. The target CachyOS computer still needs a separate check.
+
+[GitHub Actions run #1](https://github.com/krishparajuli07-prog/HookPraman/actions/runs/50820333988) tested [revision a47116e](https://github.com/krishparajuli07-prog/HookPraman/commit/a47116e2028a0867320c8d62f9ebe84a6f2c0998) on Ubuntu with Python 3.12. All 49 tests passed. Ruff, dependency checks, the HTTPS demonstration, eight rejection cases and six arrival orders also passed. The HTTPS retry kept update 42 current with two writes.
 
 ## Delivery and rejection
 

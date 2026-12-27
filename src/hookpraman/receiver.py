@@ -1,5 +1,6 @@
 """Policy boundary shared by the in-process demo and the FastAPI transport."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from cryptography import x509
@@ -20,15 +21,17 @@ class Receiver:
     cert: x509.Certificate
     trust: Trust
     register: Register
+    refresh: Callable[[], Trust] | None = None
 
     def receive(self, wire: bytes) -> Receipt:
         # Use the receiver's clock for all trust checks, including on retries.
         now = utc_now()
-        public = self.trust.check(self.cert, Identity(Role.RECEIVER, self.college, "register"), now)
+        trust = self.refresh() if self.refresh else self.trust
+        public = trust.check(self.cert, Identity(Role.RECEIVER, self.college, "register"), now)
         if public != self.key.public_key():
             raise Rejected("wrong_recipient")
         signed = unseal(wire, self.key, self.cert)
-        event = signed.verify(self.trust, now)
+        event = signed.verify(trust, now)
         if event.college != self.college:
             raise Rejected("wrong_college")
         if (event.provider, event.technician, event.asset) not in self.grants:

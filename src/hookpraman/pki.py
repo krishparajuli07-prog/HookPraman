@@ -181,15 +181,25 @@ class Authority:
         return builder.sign(self.key, hashes.SHA256())
 
 
-def _check_crl(
-    ca: x509.Certificate, cert: x509.Certificate, crl: CRL | None, now: datetime
-) -> None:
+def validate_crl(ca: x509.Certificate, crl: CRL | None, now: datetime) -> int:
     if crl is None:
         raise Rejected("missing_crl")
     if crl.issuer != ca.subject or not crl.is_signature_valid(ca.public_key()):
         raise Rejected("untrusted_crl")
     if crl.next_update_utc is None or not crl.last_update_utc <= now < crl.next_update_utc:
         raise Rejected("stale_crl")
+    if any(ext.critical for ext in crl.extensions):
+        raise Rejected("unsupported_crl")
+    try:
+        return crl.extensions.get_extension_for_class(x509.CRLNumber).value.crl_number
+    except x509.ExtensionNotFound:
+        raise Rejected("missing_crl_number") from None
+
+
+def _check_crl(
+    ca: x509.Certificate, cert: x509.Certificate, crl: CRL | None, now: datetime
+) -> None:
+    validate_crl(ca, crl, now)
     if crl.get_revoked_certificate_by_serial_number(cert.serial_number) is not None:
         raise Rejected("revoked_certificate")
 

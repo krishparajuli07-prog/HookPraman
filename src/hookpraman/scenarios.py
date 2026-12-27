@@ -11,6 +11,7 @@ from .https_lab import https_demo
 from .lab import TECH, Lab, enrol
 from .pki import Authority, utc_now
 from .register import Register, Snapshot
+from .services import restart_demo
 
 
 def _expect(ok: bool, reason: str) -> None:
@@ -139,6 +140,10 @@ def evaluation(folder: Path) -> list[str]:
 
 def run(name: str) -> list[str]:
     with TemporaryDirectory(prefix="hookpraman-") as folder:
-        return {"demo": demo, "attacks": attacks, "orders": evaluation, "https-demo": https_demo}[
-            name
-        ](Path(folder))
+        return {
+            "demo": demo,
+            "attacks": attacks,
+            "orders": evaluation,
+            "https-demo": https_demo,
+            "restart-demo": restart_demo,
+        }[name](Path(folder))

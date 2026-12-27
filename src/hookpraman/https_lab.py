@@ -7,7 +7,7 @@ import socket
 import ssl
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -21,6 +21,7 @@ from fastapi import FastAPI, HTTPException, Request
 
 from .api import create_app
 from .envelope import Signed, seal
+from .events import Rejected
 from .fixtures import example
 from .lab import Lab
 from .pki import Authority, Trust, utc_now
@@ -101,8 +102,9 @@ def _publisher(
     snapshots: dict[int, Signed],
     trust: Trust,
     recipient: x509.Certificate,
+    refresh: Callable[[], Trust] | None = None,
 ) -> FastAPI:
-    """Only the demo driver may ask for two pre-signed fixtures. No arbitrary URL or input."""
+    """Only the demo driver may request enrolled fixtures. No arbitrary URL or input."""
     app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None)
 
     @app.get("/health")
@@ -116,14 +118,24 @@ def _publisher(
             raise HTTPException(403, "forbidden")
         if sequence not in snapshots:
             raise HTTPException(404, "unknown snapshot")
-        wire = seal(snapshots[sequence], "college-demo", recipient, trust, utc_now())
-        result = client.post(
-            destination + "/webhooks/repairs",
-            content=wire,
-            headers={"Content-Type": "application/octet-stream"},
-        )
-        result.raise_for_status()
-        return result.json()
+        try:
+            current = refresh() if refresh else trust
+            signed = snapshots[sequence]
+            signed.verify(current, utc_now())
+            wire = seal(signed, "college-demo", recipient, current, utc_now())
+            result = client.post(
+                destination + "/webhooks/repairs",
+                content=wire,
+                headers={"Content-Type": "application/octet-stream"},
+            )
+            if result.status_code == 400:
+                raise HTTPException(409, "update refused")
+            result.raise_for_status()
+            return result.json()
+        except Rejected:
+            raise HTTPException(409, "update refused") from None
+        except httpx.HTTPError:
+            raise HTTPException(502, "receipt unavailable") from None
 
     return app
 

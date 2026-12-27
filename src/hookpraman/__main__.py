@@ -7,7 +7,9 @@ from .scenarios import run
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="HookPraman local repair webhook lab")
-    parser.add_argument("experiment", choices=("demo", "attacks", "orders", "https-demo"))
+    parser.add_argument(
+        "experiment", choices=("demo", "attacks", "orders", "https-demo", "restart-demo")
+    )
     args = parser.parse_args()
     for row in run(args.experiment):
         print(row)

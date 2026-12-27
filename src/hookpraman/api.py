@@ -1,4 +1,4 @@
-"""FastAPI adapter. Run via ASGI tests until local HTTPS provisioning is ready."""
+"""FastAPI adapter. Bound input, redact failures and expose only receipts."""
 
 import sqlite3
 from dataclasses import asdict

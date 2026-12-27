@@ -48,3 +48,25 @@ The prediction was 2/6 versus 6/6 correct final states. The measured results
 matched. The ID-only baseline ends on whatever arrives last. The sequence
 rule keeps the highest authorised snapshot. This small exhaustive case tests
 ordering of three complete messages, without estimating real-world attack rates.
+
+## Recovery and two-user verification, 27 December 2026
+
+The Linux test environment used Python 3.12, cryptography 51.0.1, FastAPI 0.168.5,
+HTTPX 0.29.0 and Uvicorn 0.58.0. All 61 tests passed locally. The target CachyOS
+laptop still needs its own run. The following experiments use fictional records.
+
+| Check | Observed result | What the result establishes |
+| --- | --- | --- |
+| Encrypted custody | Wrong role secret, loose permissions, a symbolic link and modified outbox all failed | A restart must load the intended protected key and signed artifact |
+| CRL version | New revocation persisted even on rejection. Older and same-number conflicting lists failed | A previously observed revocation cannot be removed by replaying the old list alone |
+| Trust profile | An enrolled technician certificate with key agreement usage was refused | The expected identity and role alone do not authorise signing |
+| Process recovery | The desk lost the first HTTPS response. The register had 41 and one write | Missing acknowledgement does not mean missing commit |
+| After restart | 42 was new. Retrying 41 returned its earlier outcome. Current 42, two writes | Reloaded credentials, event bytes and SQLite state agree across both process lifetimes |
+| Conflicts | Changed event under ID 41 and unseen 40 were refused | Neither a conflicting ID nor a stale snapshot can replace 42 |
+| Role boundary | The manager could read two accepted rows. Both POST operations returned 403 | The server enforces the read-only role independently of visible controls |
+| Terminal | Two launches stopped cleanly with Ctrl+C and returned new, then retry for 41 | Stopping the supervisor and opening the same protected state retains the receipt |
+
+Run `python -m hookpraman restart-demo` and `python -m pytest -q` from the installed
+environment. The reply loss is deliberate fault injection in the publisher's HTTP
+response hook. Both processes stop cleanly. This experiment does not model sudden
+power loss or replacement of the entire host filesystem.

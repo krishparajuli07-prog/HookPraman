@@ -1,6 +1,7 @@
 """Two independent, restartable loopback HTTPS processes with provisioned identities."""
 
 import multiprocessing
+import os
 import secrets
 import socket
 import ssl
@@ -42,6 +43,8 @@ def _drop_ack(response: httpx.Response) -> None:
 
 
 def _worker(data: Path, role: str, secret: bytes, sock, stop, destination, token, lose_reply):
+    # Ctrl+C belongs to the console. The parent stops children in dependency order.
+    os.setpgrp()
     store = Store(data)
     trust = store.trust()
     recipient = certificate(data, "register")

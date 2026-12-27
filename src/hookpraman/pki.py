@@ -142,7 +142,7 @@ class Authority:
         )
 
     def loopback_tls(self, public: ec.EllipticCurvePublicKey, now: datetime) -> x509.Certificate:
-        """Issue a distinct server-auth-only leaf for an ephemeral HTTPS test."""
+        """Issue a distinct server-auth-only leaf for a one-day HTTPS lab."""
         return (
             _base("loopback", public, self.cert, now, 1)
             .add_extension(x509.BasicConstraints(False, None), critical=True)

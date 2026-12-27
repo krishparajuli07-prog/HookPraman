@@ -136,6 +136,7 @@ def serve_console(data: Path, master: bytes) -> None:
         codes[role] = secrets.token_urlsafe(24)
     with services(data, master) as pair, socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
+        sock.listen(32)  # Accept a local connection as soon as the URL is shown.
         print(f"Open http://127.0.0.1:{sock.getsockname()[1]} in two local tabs.")
         print("Repair desk access code", codes["desk"])
         print("Manager access code    ", codes["manager"])

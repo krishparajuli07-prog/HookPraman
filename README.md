@@ -7,10 +7,10 @@ A college receives update 41 saying laptop L-07 is available, then update 42 rep
 fault. The repair desk never received the first acknowledgement, so it sends 41 again.
 HookPraman returns the old receipt and keeps 42 current.
 
-This is a local Python security lab for fictional repair events. The command-line driver
-starts two short-lived FastAPI applications on loopback, runs the demonstration, checks
-the register and shuts them down. It uses newly generated test keys on each run.
-It does not connect to a college or repair provider.
+This local Linux lab uses fictional records. Choose the two-user browser console or run
+repeatable terminal experiments. A desk sends signed, encrypted snapshots over HTTPS.
+A college verifies them and keeps the newest authorised sequence in SQLite. The separate
+restart experiment loses a reply after commit and restarts both service processes.
 
 ## Run on CachyOS using Fish
 
@@ -35,10 +35,47 @@ distribution packages for Python and pip before creating the virtual environment
 | 42 | New | Out of service | 2 |
 | 41 again | Retry | Out of service | 2 |
 
+## Try both users
+
+Run `.venv/bin/python -m hookpraman console` in a private interactive terminal.
+Open the displayed loopback address in two local browser tabs. Use the desk code in
+one tab and the manager code in the other. Codes are temporary. Keep the terminal
+out of screenshots and recordings.
+
+1. Send 41, then 42. Both tabs should show L-07 out of service with two writes.
+2. Send 41 again. The desk gets the saved receipt. The manager still sees 42.
+3. Send 40. It is authentic but too old. Run the eight security checks on the
+   separate test register. The live history should stay at two entries.
+4. Press Ctrl+C in the terminal to stop. The temporary lab is removed.
+
+### Keep the same identities across launches
+
+Choose two **new** directories outside the checkout. Their parent directories must
+exist. To rehearse offline custody, put the CA directory on removable storage.
+The following example creates two sibling directories for a local exercise.
+
+```fish
+.venv/bin/python -m hookpraman init --state ~/hp-state --offline ~/hp-ca
+.venv/bin/python -m hookpraman console --state ~/hp-state
+```
+
+Supply two distinct, long passphrases (at least 14 characters) at the private prompts.
+Disconnect the CA folder after provisioning. Stop the console and rerun the second
+command with only the service passphrase. The original outbox, certificates, version
+checks and register survive. Browser codes change on each launch. Use one supervisor
+per folder. Never share these folders, passwords or codes.
+
+**Lifetime.** The lab issues one-day CRLs and TLS certificates. The stored exercise
+therefore runs for up to 24 hours, subject to the local clock. Expired trust data
+stops verification. There is no automatic renewal. Start a new exercise with two new
+paths, retaining any prior state separately. Never reset the version database to
+accept an older list. This is a Linux demonstration for a trusted local user.
+
 ## Reproduce the checks
 
 ```fish
 .venv/bin/python -m hookpraman demo
+.venv/bin/python -m hookpraman restart-demo
 .venv/bin/python -m hookpraman attacks
 .venv/bin/python -m hookpraman orders
 .venv/bin/python -m pytest -q
@@ -46,12 +83,14 @@ distribution packages for Python and pip before creating the virtual environment
 .venv/bin/ruff format --check .
 ```
 
+- **restart-demo** discards the first successful HTTPS response before the desk
+  reads it. It stops and restarts both processes, sends 42, retries 41 and checks
+  that a conflicting ID and an unseen 40 are rejected. Expect two committed rows.
 - **demo** reopens SQLite before each delivery and re-encrypts the original signed event.
 - **https-demo** starts the two services, checks their health, requires publisher
   authorisation and verifies 41, 42, 41 with real TLS connections.
 - **attacks** seeds a valid snapshot and checks eight rejection cases in the receiver.
-  A wrong reason or a state change fails the command. Only this local experiment exposes
-  the detailed reason.
+  A wrong reason or a state change fails the command. Detailed reasons stay in the local experiment and its checks panel.
 - **orders** checks every permutation of 40, 41 and 42. It compares a simulated ID-only
   rule against the authenticated SQLite receiver. The expected totals are 2/6 and 6/6.
 - **pytest** exercises the event contract, trust decisions, key replacement, transport
@@ -67,19 +106,16 @@ distribution packages for Python and pip before creating the virtual environment
 | `receiver.py`, `register.py` | Apply authorisation, prevent replay and store accepted changes |
 | `api.py`, `https_lab.py` | Binary webhook receiver and temporary HTTPS test services |
 | `lab.py`, `scenarios.py`, `__main__.py` | Generate local identities, run experiments and display outcomes |
+| `custody.py`, `services.py` | Encrypted keys and outbox, CRL versions, process supervision |
+| `console.py`, `web/` | Local web views, role checks and read-only history |
 
 ## Configuration and limits
 
-The lab configures `repair-demo`, `college-demo`, `tech-01` and `L-07` in
-`lab.py` and `fixtures.py`. The register checks its own allow-list. Do not replace it with
-fields supplied in a request. Every CLI command uses a fresh private temporary directory.
-A completed run discards its database and identities.
-
-The repair desk has two pre-signed snapshots. The manager's certificate is tested as a
-read-only role. A manager interface, independent long-lived key custody and persistent
-revocation-list distribution are still planned. The services share a lab process, so
-this version cannot demonstrate isolation between administrative domains. Use synthetic
-data only.
+The fictional identities, fixed asset grant and snapshots live in `lab.py`,
+`services.py` and `fixtures.py`. Use synthetic data only. The local console binds
+plain HTTP to 127.0.0.1. Both service connections use verified HTTPS. Never forward
+the browser port or expose the lab to a network. The two roles model decisions on
+one trusted computer. They share a supervisor and OS account.
 
 See the [protocol and trust model](docs/protocol.md), [test evidence](docs/evidence.md)
 and [implementation checklist](CHECKLIST.md). This project uses Python cryptography,

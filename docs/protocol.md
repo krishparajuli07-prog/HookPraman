@@ -95,12 +95,56 @@ separately. A retry for 41 can succeed while 42 remains current. The service ret
 for invalid deliveries, 413 for excessive size, 415 for a wrong media type and 503 for
 storage failure. It omits detailed validation failures from HTTP responses.
 
-The only publisher endpoint is the temporary lab driver `POST /demo/{sequence}`.
-It requires the per-run bearer secret and allows only the two pre-signed examples.
-Each TLS server uses a distinct IP-SAN certificate, a temporary mode-0600 encrypted
-PKCS#8 key and a process-only random password. The key file is removed after loading.
-Clients validate the server address and chain against the lab root. Application-level
-revocation checks do not currently extend to the TLS layer.
+The publisher exposes `POST /demo/{sequence}` to a local driver with a
+per-launch bearer secret. The original `https-demo` uses an in-memory pair and
+temporary TLS files. In `console` and `restart-demo` each service runs in a
+separate spawned process. The supervisor releases an already bound loopback
+socket to each server and waits for HTTPS health responses. Each client trusts
+only the provisioned TLS leaf for that service and checks the IP SAN. TLS
+certificates last one day. The application CRL checks apply to message and
+console identities. They do not perform TLS revocation checking.
+
+## Stored identities and revocation
+
+Provisioning creates separate mode-0700 directories. The offline one contains
+both CA keys. Only public CA certificates and signed lists cross into runtime.
+The runtime tree holds encrypted signing, manager, recipient and TLS keys.
+Both directories are needed at creation. Services can restart with the CA
+directory disconnected. The administrator is responsible for keeping it offline.
+
+The persistent CLI derives separate service and administrator secrets using
+scrypt (N = 65536, r = 8, p = 1, 16 random salt bytes per password). HKDF-SHA256
+labels separate role secrets, PKCS#8 passwords and the outbox key. The library
+encrypts each PKCS#8 private key. Mode-0600 files are created exclusively.
+Key loading checks ownership, permissions and correspondence with the local
+certificate. AES-GCM protects the original signed outbox, with the fixture number
+bound as additional data. Retrying restores and verifies the original bytes,
+then seals them in a fresh delivery envelope.
+
+A separate SQLite transaction records the highest signed CRL number and digest
+seen for each CA fingerprint. The lab requires full, numbered CRLs. It verifies
+issuer, signature and freshness before accepting an advance. An older number
+or a different list under an existing number fails closed. A newly learned
+revocation persists even if the leaf subsequently fails. A missing version
+database requires recovery. Protect the database and public trust store together.
+
+## Browser console
+
+The local HTTP console accepts only the loopback host and denies cross-origin
+requests. A short-lived role code stays in browser memory. Each request checks
+the code and current certificate trust. The supervisor checks both private keys
+before issuing codes. This models local roles, with no external identity provider.
+
+| Operation | Access | Output |
+| --- | --- | --- |
+| `GET /api/state` | Both | Identity and a read-only projection of accepted events |
+| `POST /api/send/{number}` | Desk | Receipt for 40, 41 or 42, or a generic refusal |
+| `POST /api/checks` | Desk | Eight local rejection results from a separate database |
+
+The browser never receives the service token, signed artifact, notes or key
+material. A manager request to send or launch checks gets HTTP 403. Unauthenticated
+state requests get HTTP 401. An unknown receipt is distinct from a rejected event.
+After a lost reply check the register and retry the original event.
 
 ## Threat model and remaining limits
 
@@ -110,11 +154,13 @@ has truthfully diagnosed a laptop. A compromised signing key can issue a falsely
 sequence until revocation takes effect. Full snapshots have no independent freshness
 deadline, so a delayed first event on an empty register remains possible.
 
-This is a private teaching protocol and has no external security review. Both services
-share a process. The demo trusts its local clock, initial CA material, role bindings,
-host and database. It does not resist a full database rollback or an attacker replacing
-the local trust store. The demo has no persistent CRL version floor. The temporary TLS
-keystore is separate from the planned long-term application keystore. Compromise of the
+This is a teaching protocol without external security review. It trusts the
+local clock, administrator, role bindings, host and databases. All processes
+share a local user account. The supervisor can derive all runtime role secrets.
+Rollback protection assumes the locally recorded CRL versions remain intact.
+Restoring all host state together can reverse both a version record and a
+register entry. Certificate renewal, a network CRL publisher and production
+enrolment are outside this one-day exercise. Compromise of the
 static recipient secret can expose captured historic envelopes. The database stores a
 digest and fingerprint, which alone cannot reproduce a signature for independent audit.
 Keep the signed artifact separately when designing protected long-term evidence retention.

@@ -44,7 +44,7 @@ def demo(folder: Path) -> list[str]:
     return rows
 
 
-def attacks(folder: Path) -> list[str]:
+def rejection_checks(folder: Path) -> list[dict[str, str]]:
     lab = Lab.fresh(folder / "attacks.db")
     lab.receiver.receive(lab.encrypt(lab.technician.sign(example(41))))
     before = lab.state()
@@ -70,7 +70,7 @@ def attacks(folder: Path) -> list[str]:
         ("read-only manager", lab, lab.encrypt(lab.manager.sign(example(42))), "wrong_role"),
         ("late unseen 40", lab, lab.encrypt(lab.technician.sign(example(40))), "stale_sequence"),
     ]
-    rows = ["Control accepted | L-07 available | sequence 41 | writes 1"]
+    rows = []
     for name, trial, wire, expected in tests:
         try:
             trial.receiver.receive(wire)
@@ -79,7 +79,17 @@ def attacks(folder: Path) -> list[str]:
         else:
             actual = "accepted"
         _expect(actual == expected and trial.state() == before, f"{name} failed: {actual}")
-        rows.append(f"PASS  {name:25} expected={expected} actual={actual} unchanged=yes")
+        rows.append({"name": name, "expected": expected, "reason": actual})
+    return rows
+
+
+def attacks(folder: Path) -> list[str]:
+    rows = ["Control accepted | L-07 available | sequence 41 | writes 1"]
+    for check in rejection_checks(folder):
+        rows.append(
+            f"PASS  {check['name']:25} expected={check['expected']} "
+            f"actual={check['reason']} unchanged=yes"
+        )
     return rows
 
 

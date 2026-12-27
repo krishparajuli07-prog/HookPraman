@@ -36,3 +36,6 @@ line-length = 100
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM"]
+
+[tool.setuptools.package-data]
+hookpraman = ["web/*.html", "web/*.js", "web/*.css"]

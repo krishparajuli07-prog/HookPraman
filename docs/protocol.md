@@ -125,8 +125,15 @@ A separate SQLite transaction records the highest signed CRL number and digest
 seen for each CA fingerprint. The lab requires full, numbered CRLs. It verifies
 issuer, signature and freshness before accepting an advance. An older number
 or a different list under an existing number fails closed. A newly learned
-revocation persists even if the leaf subsequently fails. A missing version
-database requires recovery. Protect the database and public trust store together.
+revocation persists even if the leaf subsequently fails.
+
+The two lists can arrive at different times. While holding the SQLite writer
+lock, the store checks each list independently and commits every valid advance
+before reporting a list error. A missing, stale or conflicting companion list
+blocks verification of the pair. Restoring the companion cannot make a previous
+version of the other list acceptable again. Database failure still aborts the
+transaction and stops verification. A missing version database requires recovery.
+Protect the database and public trust store together.
 
 ## Browser console
 

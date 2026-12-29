@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from cryptography import x509
-from cryptography.exceptions import InvalidTag
+from cryptography.exceptions import InvalidTag, UnsupportedAlgorithm
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, ed25519, x25519
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -21,7 +21,7 @@ from .envelope import Signed, fingerprint
 from .events import Rejected
 from .fixtures import example
 from .lab import COLLEGE, MANAGER, TECH, Signer
-from .pki import Authority, Trust, utc_now, validate_crl
+from .pki import CRL, Authority, Trust, utc_now, validate_crl
 
 PEM = serialization.Encoding.PEM
 DER = serialization.Encoding.DER
@@ -149,39 +149,51 @@ def provision(data: Path, offline: Path, master: bytes, admin: bytes) -> None:
 class Store:
     data: Path
 
+    def _observe(self, db: sqlite3.Connection, name: str, ca: x509.Certificate) -> CRL:
+        """Advance one pinned CA only after authenticating its complete list."""
+        try:
+            crl = x509.load_der_x509_crl((self.data / f"{name}.crl").read_bytes())
+            current = validate_crl(ca, crl, utc_now())
+        except Rejected:
+            raise
+        except (OSError, ValueError, x509.DuplicateExtension, UnsupportedAlgorithm):
+            raise Rejected("missing_or_invalid_crl") from None
+
+        pin = fingerprint(ca)
+        prior = db.execute("SELECT number,digest FROM versions WHERE ca=?", (pin,)).fetchone()
+        if prior is None:
+            raise Rejected("unknown_authority")
+        number, digest = int(prior[0]), crl.fingerprint(hashes.SHA256())
+        if current < number or (current == number and prior[1] != digest):
+            raise Rejected("crl_rollback")
+        if current > number:
+            db.execute(
+                "UPDATE versions SET number=?,digest=? WHERE ca=?",
+                (str(current), digest, pin),
+            )
+        return crl
+
     def trust(self) -> Trust:
-        """Read complete local CRLs and commit their version floors before using a leaf."""
+        """Remember each valid advance, but require both lists to return trust."""
         _protected(self.data, directory=True)
         path = self.data / "versions.db"
         _protected(path)
         root = certificate(self.data, "root")
         issuer = certificate(self.data, "issuer")
         issuer.verify_directly_issued_by(root)
-        lists = []
+        lists = {}
+        failure = None
         with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=rw", uri=True)) as db, db:
             db.execute("BEGIN IMMEDIATE")
             for name, ca in (("root", root), ("issuer", issuer)):
                 try:
-                    crl = x509.load_der_x509_crl((self.data / f"{name}.crl").read_bytes())
-                except (OSError, ValueError):
-                    raise Rejected("missing_or_invalid_crl") from None
-                current = validate_crl(ca, crl, utc_now())
-                pin = fingerprint(ca)
-                prior = db.execute(
-                    "SELECT number,digest FROM versions WHERE ca=?", (pin,)
-                ).fetchone()
-                if prior is None:
-                    raise Rejected("unknown_authority")
-                digest = crl.fingerprint(hashes.SHA256())
-                if current < int(prior[0]) or (current == int(prior[0]) and prior[1] != digest):
-                    raise Rejected("crl_rollback")
-                if current > int(prior[0]):
-                    db.execute(
-                        "UPDATE versions SET number=?,digest=? WHERE ca=?",
-                        (str(current), digest, pin),
-                    )
-                lists.append(crl)
-        return Trust(root, issuer, *lists)
+                    lists[name] = self._observe(db, name, ca)
+                except Rejected as exc:
+                    # Finish checking the other CA. Raising here would roll back its floor.
+                    failure = failure or exc
+        if failure is not None:
+            raise failure
+        return Trust(root, issuer, lists["root"], lists["issuer"])
 
     def snapshot(self, number: int, secret: bytes) -> Signed:
         if number not in (40, 41, 42):

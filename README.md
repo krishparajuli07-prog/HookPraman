@@ -71,6 +71,35 @@ stops verification. There is no automatic renewal. Start a new exercise with two
 paths, retaining any prior state separately. Never reset the version database to
 accept an older list. This is a Linux demonstration for a trusted local user.
 
+## Verify a release candidate
+
+From the root of a clean Git checkout on Linux, run this command in Fish or Bash.
+Use Python 3.12 or newer with venv, pip, access to the package index and a
+temporary directory that permits execution.
+
+```fish
+python -I tools/verify_release.py
+```
+
+The script checks the MIT header and package metadata, exports the exact Git
+commit into a temporary directory, installs the package in a new environment,
+then runs dependency checks, Ruff, the test suite and all five terminal demos.
+Uncommitted changes or untracked files stop the run. Ignored files such as an
+existing `.venv` are excluded from the archive. Persistent lab folders are never
+needed. The temporary environment and test records are removed on exit.
+
+A successful run prints JSON with the commit, tree, Linux distribution ID,
+Python and package versions, test counts and checks. Keep this output with the
+release under review. To save it, redirect standard output to a new file outside
+the checkout. Progress goes to standard error. A failure names the step to
+repeat using the commands below. A local run covers only that installation.
+Check the branch and pull request runs separately for the same revision.
+
+The release command rejects skips. GitHub Actions and local
+`python -m pytest -q --require-integration` also require explicit passes for
+HTTPS delivery, restart, live revocation, partial CRL refresh, both user roles
+and terminal recovery. For a focused local test, omit the flag.
+
 ## Reproduce the checks
 
 ```fish

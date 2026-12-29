@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 import pytest
@@ -9,3 +10,40 @@ from hookpraman.lab import Lab
 def lab(tmp_path: Path) -> Lab:
     """Isolate test trust anchors and persistent state."""
     return Lab.fresh(tmp_path / "register.db")
+
+
+class RequiredIntegration:
+    """A green release run requires a passing call for each integration boundary."""
+
+    def __init__(self):
+        self.pending = {
+            "tests/test_https.py::test_https_services",
+            "tests/test_services.py::test_lost_reply_after_restart",
+            "tests/test_services.py::test_live_revocation_and_service_separation",
+            "tests/test_services.py::test_partial_crl_refresh_blocks_retry_and_new_write",
+            "tests/test_console.py::test_two_users_and_isolated_checks",
+            "tests/test_terminal.py::test_console_stop_and_reopen",
+        }
+
+    def pytest_runtest_logreport(self, report):
+        if report.when == "call" and report.passed and not hasattr(report, "wasxfail"):
+            self.pending.discard(report.nodeid)
+
+    def pytest_sessionfinish(self, session, exitstatus):
+        if self.pending and exitstatus == pytest.ExitCode.OK:
+            session.exitstatus = pytest.ExitCode.TESTS_FAILED
+
+    def pytest_terminal_summary(self, terminalreporter):
+        if self.pending:
+            terminalreporter.write_sep("=", "Required integration tests without a pass")
+            for node in sorted(self.pending):
+                terminalreporter.write_line(node)
+
+
+def pytest_addoption(parser):
+    parser.addoption("--require-integration", action="store_true", help="enforce release checks")
+
+
+def pytest_configure(config):
+    if os.environ.get("GITHUB_ACTIONS") == "true" or config.getoption("--require-integration"):
+        config.pluginmanager.register(RequiredIntegration())

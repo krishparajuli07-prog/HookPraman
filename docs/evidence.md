@@ -70,3 +70,27 @@ Run `python -m hookpraman restart-demo` and `python -m pytest -q` from the insta
 environment. The reply loss is deliberate fault injection in the publisher's HTTP
 response hook. Both processes stop cleanly. This experiment does not model sudden
 power loss or replacement of the entire host filesystem.
+
+## Partial revocation updates and release checks, 29 December 2026
+
+On Debian with Python 3.12.16, the original 61 tests passed at
+[ca4ad79](https://github.com/krishparajuli07-prog/HookPraman/commit/ca4ad793e9437c9ea8a9785280b5318ce6f3f237).
+Six new regression cases then exposed a gap. A valid newer revocation could be
+forgotten if the other authority's list failed in the same refresh.
+
+| Synthetic check | Observed after the change |
+| --- | --- |
+| Root advances while issuer list is missing, expired or conflicting | All three refreshes refused. Reopening with the original pair returned `crl_rollback` |
+| Issuer advances while root list is missing, expired or conflicting | All three refreshes refused. Reopening with the original pair returned `crl_rollback` |
+| Restore the newer list and its valid companion | The revoked issuer or technician remained blocked in all six cases |
+| Live HTTPS desk after accepting 41 | Retrying 41 during a partial refresh and sending 42 with the original lists each returned 409. Restoring the revocation also refused 42. One write throughout |
+
+Run `python -m pytest -q tests/test_custody.py tests/test_services.py` from the
+installed development environment. These tests assume the version database
+survives. They do not simulate restoring a full machine backup.
+
+The [release rehearsal](../tools/verify_release.py) refused a dirty checkout.
+As a negative control in a disposable test copy, skipping the HTTPS delivery test
+produced seven passes, one skip and exit code 1. Selecting only a passing unit
+test with integration enforcement also returned 1. For the full run, compare
+the JSON commit and tree with the [progress tracker](https://github.com/krishparajuli07-prog/HookPraman/issues/1).

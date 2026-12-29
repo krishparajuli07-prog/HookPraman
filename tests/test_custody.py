@@ -158,3 +158,36 @@ def test_wrong_key_usage(lab):
     )
     with pytest.raises(Rejected, match="wrong_key_usage"):
         lab.receiver.trust.check(cert, TECH, now)
+
+
+@pytest.mark.parametrize("name,peer", [("root", "issuer"), ("issuer", "root")])
+@pytest.mark.parametrize("reason", ["missing_or_invalid_crl", "stale_crl", "crl_rollback"])
+def test_new_revocation_survives_unusable_peer(saved, name, peer, reason):
+    """An unavailable companion list must block use, but cannot erase a valid advance."""
+    data, offline, _, admin = saved
+    ca = Authority(private_key(offline, name, admin), certificate(offline, name))
+    other = Authority(private_key(offline, peer, admin), certificate(offline, peer))
+    path, companion = data / f"{name}.crl", data / f"{peer}.crl"
+    old, good = path.read_bytes(), companion.read_bytes()
+    revoked = certificate(data, "issuer" if name == "root" else "desk")
+    new = ca.crl(utc_now(), (revoked,), number=2).public_bytes(DER)
+    path.write_bytes(new)
+    if reason == "missing_or_invalid_crl":
+        companion.unlink()
+    elif reason == "stale_crl":
+        companion.write_bytes(other.crl(utc_now() - timedelta(days=2), number=9).public_bytes(DER))
+    else:
+        # A different signed list with the same number as the known companion.
+        target = certificate(data, "issuer" if peer == "root" else "desk")
+        companion.write_bytes(other.crl(utc_now(), (target,), number=1).public_bytes(DER))
+    with pytest.raises(Rejected, match=f"^{reason}$"):
+        Store(data).trust()
+
+    # Restore the peer and reopen the store. The old pair can no longer authorise the desk.
+    companion.write_bytes(good)
+    path.write_bytes(old)
+    with pytest.raises(Rejected, match="^crl_rollback$"):
+        Store(data).trust()
+    path.write_bytes(new)
+    with pytest.raises(Rejected, match="^revoked_certificate$"):
+        Store(data).trust().check(certificate(data, "desk"), TECH, utc_now())

@@ -40,3 +40,28 @@ def test_live_revocation_and_service_separation(tmp_path: Path):
         (data / "issuer.crl").write_bytes(original)
         assert pair.send(42).status_code == 409
         assert pair.state() == Snapshot(41, "available", 1)
+
+
+def test_partial_crl_refresh_blocks_retry_and_new_write(tmp_path: Path):
+    """A valid issuer revocation must stick even if its companion CRL is unavailable."""
+    master, admin = secrets.token_bytes(32), secrets.token_bytes(32)
+    data, offline = tmp_path / "online", tmp_path / "offline"
+    provision(data, offline, master, admin)
+    root = Authority(private_key(offline, "root", admin), certificate(offline, "root"))
+    root_path, issuer_path = data / "root.crl", data / "issuer.crl"
+    original, companion = root_path.read_bytes(), issuer_path.read_bytes()
+    updated = root.crl(utc_now(), (certificate(data, "issuer"),), number=2).public_bytes(DER)
+    with services(data, master) as pair:
+        assert pair.send(41).json()["delivery"] == "new"
+        expected = Snapshot(41, "available", 1)
+        issuer_path.unlink()
+        root_path.write_bytes(updated)
+        assert pair.send(41).status_code == 409
+        assert pair.state() == expected
+        issuer_path.write_bytes(companion)
+        root_path.write_bytes(original)
+        assert pair.send(42).status_code == 409
+        assert pair.state() == expected
+        root_path.write_bytes(updated)
+        assert pair.send(42).status_code == 409
+        assert pair.state() == expected

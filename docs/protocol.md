@@ -99,7 +99,10 @@ The publisher exposes `POST /demo/{sequence}` to a local driver with a
 per-launch bearer secret. The original `https-demo` uses an in-memory pair and
 temporary TLS files. In `console` and `restart-demo` each service runs in a
 separate spawned process. The supervisor releases an already bound loopback
-socket to each server and waits for HTTPS health responses. Each client trusts
+socket to each server and waits for HTTPS health responses. Each spawned
+worker listens on a one-way control pipe. The supervisor closes the desk
+writer first, joins the desk, then closes the register writer and joins the
+register. This avoids named semaphores for shutdown. Each client trusts
 only the provisioned TLS leaf for that service and checks the IP SAN. TLS
 certificates last one day. The application CRL checks apply to message and
 console identities. They do not perform TLS revocation checking.

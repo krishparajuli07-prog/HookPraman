@@ -19,6 +19,7 @@ class RequiredIntegration:
         self.pending = {
             "tests/test_https.py::test_https_services",
             "tests/test_services.py::test_lost_reply_after_restart",
+            "tests/test_services.py::test_supervisor_error_stops_workers",
             "tests/test_services.py::test_live_revocation_and_service_separation",
             "tests/test_services.py::test_partial_crl_refresh_blocks_retry_and_new_write",
             "tests/test_console.py::test_two_users_and_isolated_checks",

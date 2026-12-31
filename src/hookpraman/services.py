@@ -8,7 +8,7 @@ import ssl
 import threading
 import time
 from collections.abc import Iterator
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, contextmanager, suppress
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -87,7 +87,10 @@ def _worker(data: Path, role: str, secret: bytes, sock, stop, destination, token
         server = uvicorn.Server(config)
 
         def wait_for_stop():
-            stop.wait()
+            # Only the supervisor holds the write end. Closing it signals EOF,
+            # including when the supervisor exits without sending a message.
+            with stop, suppress(EOFError):
+                stop.recv_bytes()
             server.should_exit = True
 
         threading.Thread(target=wait_for_stop, daemon=True).start()
@@ -97,17 +100,18 @@ def _worker(data: Path, role: str, secret: bytes, sock, stop, destination, token
 @contextmanager
 def _process(data: Path, role: str, secret: bytes, destination=None, token=None, lose_reply=False):
     ctx = multiprocessing.get_context("spawn")
-    stop = ctx.Event()
-    with socket.socket() as sock, _client(data, role) as client:
+    reader, writer = ctx.Pipe(duplex=False)
+    with reader, writer, socket.socket() as sock, _client(data, role) as client:
         sock.bind(("127.0.0.1", 0))
         url = f"https://127.0.0.1:{sock.getsockname()[1]}"
         proc = ctx.Process(
             target=_worker,
             name=f"hookpraman-{role}",
-            args=(data, role, secret, sock, stop, destination, token, lose_reply),
+            args=(data, role, secret, sock, reader, destination, token, lose_reply),
         )
         proc.start()
         try:
+            reader.close()  # The spawned worker owns its copy.
             deadline = time.monotonic() + 12
             while proc.is_alive() and time.monotonic() < deadline:
                 try:
@@ -122,7 +126,7 @@ def _process(data: Path, role: str, secret: bytes, destination=None, token=None,
             client.close()  # Release the readiness connection before shutdown.
             yield url, proc.pid
         finally:
-            stop.set()
+            writer.close()
             proc.join(6)
             if proc.is_alive():
                 proc.terminate()

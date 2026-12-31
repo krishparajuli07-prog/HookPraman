@@ -128,3 +128,15 @@ measured test state, available at 41 with one write. The live manager view
 remained out of service at 42 with two writes. Signing out cleared the results.
 The browser check is separate from pytest. Neither check establishes that the
 target CachyOS laptop has run this revision.
+
+### Worker shutdown
+
+[Branch run 10](https://github.com/krishparajuli07-prog/HookPraman/actions/runs/52996184369)
+and [PR run 11](https://github.com/krishparajuli07-prog/HookPraman/actions/runs/52996190664)
+passed 77 tests but each raised 12 multiprocessing cleanup warnings. The warnings
+indicated possible semaphore leaks. They did not establish an actual leak.
+The supervisor now closes a dedicated pipe for each worker. The mandatory
+`test_supervisor_error_stops_workers` raises a controlled exception after 41,
+checks that both workers have left the active child list and reads back the
+committed state. Run `python -m pytest -q -W error tests/test_services.py tests/test_terminal.py`
+to check shutdown with warnings treated as errors.

@@ -1,5 +1,6 @@
 """Independent processes, certificate-pinned connections and restart recovery."""
 
+import multiprocessing
 import secrets
 from pathlib import Path
 
@@ -65,3 +66,15 @@ def test_partial_crl_refresh_blocks_retry_and_new_write(tmp_path: Path):
         root_path.write_bytes(updated)
         assert pair.send(42).status_code == 409
         assert pair.state() == expected
+
+
+def test_supervisor_error_stops_workers(tmp_path: Path):
+    """An exception in the caller still closes both control pipes and joins both workers."""
+    master = secrets.token_bytes(32)
+    data = tmp_path / "online"
+    provision(data, tmp_path / "offline", master, secrets.token_bytes(32))
+    with pytest.raises(RuntimeError, match="^stop rehearsal$"), services(data, master) as pair:
+        assert pair.send(41).json()["delivery"] == "new"
+        raise RuntimeError("stop rehearsal")
+    assert set(pair.pids).isdisjoint(p.pid for p in multiprocessing.active_children())
+    assert pair.state() == Snapshot(41, "available", 1)

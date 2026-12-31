@@ -9,6 +9,7 @@ let code = "";
 let generation = 0;
 let polling = false;
 let revision = 0;
+const checksHint = $("#lab p").textContent;
 
 async function request(path, method = "GET") {
   const response = await fetch("/api/" + path, {
@@ -39,6 +40,7 @@ function signOut() {
   $("#user").textContent = "Local security lab";
   $("#error").textContent = "";
   $("tbody").replaceChildren();
+  $("#lab p").textContent = checksHint;
   $("#results").replaceChildren();
   $("#code").value = "";
   $("#code").focus();
@@ -153,9 +155,14 @@ for (const button of document.querySelectorAll("[data-send]")) {
 $("#checks").onclick = async () => {
   const session = generation;
   $("#checks").disabled = true;
+  $("#results").replaceChildren();
+  $("#lab p").textContent = "Checking a separate register…";
   try {
     const data = await request("checks", "POST");
     if (session !== generation) return;
+    if (data.checks.length !== 8 || data.checks.some((item) => item.expected !== item.reason)) {
+      throw new Error("Incomplete checks");
+    }
     const rows = data.checks.map((value) => {
       const row = document.createElement("div");
       row.className = "test";
@@ -163,7 +170,12 @@ $("#checks").onclick = async () => {
       const outcome = document.createElement("span");
       title.textContent = "✓ " + value.name;
       outcome.textContent = value.reason;
-      row.append(title, outcome);
+      const snapshot = document.createElement("small");
+      const { sequence, status, count } = value.register;
+      snapshot.textContent =
+        "Test register · " + sequence + " · " + labels[status] + " · " +
+        count + (count === 1 ? " write" : " writes");
+      row.append(title, outcome, snapshot);
       return row;
     });
     $("#results").replaceChildren(...rows);
@@ -173,7 +185,7 @@ $("#checks").onclick = async () => {
       rows.length +
       " refused as expected. The test register stayed unchanged.";
   } catch {
-    if (session === generation) $("#results").textContent = "Checks could not finish.";
+    if (session === generation) $("#lab p").textContent = "Checks could not finish. Try again.";
   } finally {
     $("#checks").disabled = false;
   }

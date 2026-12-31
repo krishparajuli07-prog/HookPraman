@@ -94,3 +94,37 @@ As a negative control in a disposable test copy, skipping the HTTPS delivery tes
 produced seven passes, one skip and exit code 1. Selecting only a passing unit
 test with integration enforcement also returned 1. For the full run, compare
 the JSON commit and tree with the [progress tracker](https://github.com/krishparajuli07-prog/HookPraman/issues/1).
+
+## Terminal recovery and measured results, 31 December 2026
+
+Three new negative tests failed on the previous CLI. Without a controlling
+terminal, both interactive commands attempted an input fallback. The test
+provided no passwords. A separate warning probe showed that a prompt could
+continue after losing echo protection. All three tests now stop before input
+and leave both lab directories absent.
+
+The terminal integration test provisioned a synthetic lab with echo disabled,
+detached the CA directory, accepted 41 and stopped both services. On reopening,
+the old desk and manager codes returned 401. The new manager could read the
+register but a write returned 403. After 42, the receipt for 41 matched the
+original except for the retry flag. The manager's two rows were unchanged
+after the retry and late 40.
+
+The independent lost-reply test records a different sequence of operations.
+Use `python -m hookpraman restart-demo --json` to inspect all six observations.
+
+| Step | Current sequence | Committed writes |
+| --- | ---: | ---: |
+| 41 accepted, reply discarded | 41 | 1 |
+| Both HTTPS processes restarted | 41 | 1 |
+| 42 accepted | 42 | 2 |
+| 41 recognised as a retry | 42 | 2 |
+| 43 reusing the event ID of 41 rejected | 42 | 2 |
+| Unseen 40 rejected | 42 | 2 |
+
+A local headless Chromium check exercised both roles at desktop width and
+checked the layout at 390 and 360 pixels. Each rejection displayed its own
+measured test state, available at 41 with one write. The live manager view
+remained out of service at 42 with two writes. Signing out cleared the results.
+The browser check is separate from pytest. Neither check establishes that the
+target CachyOS laptop has run this revision.

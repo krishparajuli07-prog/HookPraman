@@ -21,6 +21,7 @@ from .envelope import Signed, seal
 from .fixtures import example
 from .https_lab import _publisher
 from .lab import COLLEGE, TECH
+from .observations import Delivery
 from .pki import utc_now
 from .receiver import Receiver
 from .register import Register, Snapshot
@@ -182,24 +183,28 @@ def _conflict(pair: Services, master: bytes) -> int:
         return response.status_code
 
 
-def restart_demo(folder: Path) -> list[str]:
-    """Inject an acknowledgement loss and recover from a full stop of both processes."""
+def recovery_steps(folder: Path) -> list[Delivery]:
+    """Inject an acknowledgement loss and observe each committed state after recovery."""
     data = folder / "online"
     master = secrets.token_bytes(32)
     provision(data, folder / "offline", master, secrets.token_bytes(32))
     rows = []
+    initial = Snapshot(41, "available", 1)
     with services(data, master, lose_reply=True) as first:
         result = first.send(41)
-        if result.status_code != 502 or first.state() != Snapshot(41, "available", 1):
+        current = first.state()
+        if result.status_code != 502 or current != initial:
             raise RuntimeError("lost acknowledgement did not follow a committed write")
-        rows.append("41  reply lost    current=41  available       writes=1")
+        rows.append(Delivery(41, "reply lost", current))
     with services(data, master) as second:
-        if set(first.pids) & set(second.pids) or second.state() != Snapshot(41, "available", 1):
+        current = second.state()
+        if set(first.pids) & set(second.pids) or current != initial:
             raise RuntimeError("process restart failed")
-        rows.append("Both HTTPS processes restarted with the original credentials and register")
+        rows.append(Delivery(None, "HTTPS restarted", current))
         expected = Snapshot(42, "out_of_service", 2)
         for n, decision in ((42, "new"), (41, "retry")):
             receipt = second.send(n).raise_for_status().json()
+            current = second.state()
             if (
                 receipt
                 != {
@@ -208,13 +213,22 @@ def restart_demo(folder: Path) -> list[str]:
                     "outcome": "accepted",
                     "delivery": decision,
                 }
-                or second.state() != expected
+                or current != expected
             ):
                 raise RuntimeError("recovery failed")
-            rows.append(f"{n}  {decision:12}  current=42  out_of_service  writes=2")
-        if _conflict(second, master) != 400 or second.state() != expected:
+            rows.append(Delivery(n, receipt["delivery"], current))
+        code = _conflict(second, master)
+        current = second.state()
+        if code != 400 or current != expected:
             raise RuntimeError("conflicting ID was not rejected")
-        if second.send(40).status_code != 409 or second.state() != expected:
+        rows.append(Delivery(43, "reused ID rejected", current))
+        late = second.send(40)
+        current = second.state()
+        if late.status_code != 409 or current != expected:
             raise RuntimeError("stale update was not rejected")
-        rows.append("Conflicting ID and late 40 rejected. Current=42, writes=2")
+        rows.append(Delivery(40, "late rejected", current))
     return rows
+
+
+def restart_demo(folder: Path) -> list[str]:
+    return [row.line() for row in recovery_steps(folder)]

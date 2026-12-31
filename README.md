@@ -45,7 +45,8 @@ out of screenshots and recordings.
 1. Send 41, then 42. Both tabs should show L-07 out of service with two writes.
 2. Send 41 again. The desk gets the saved receipt. The manager still sees 42.
 3. Send 40. It is authentic but too old. Run the eight security checks on the
-   separate test register. The live history should stay at two entries.
+   separate test register. Each result shows the test register at 41, available,
+   with one write. The live history should stay at 42 with two entries.
 4. Press Ctrl+C in the terminal to stop. The temporary lab is removed.
 
 ### Keep the same identities across launches
@@ -60,6 +61,8 @@ The following example creates two sibling directories for a local exercise.
 ```
 
 Supply two distinct, long passphrases (at least 14 characters) at the private prompts.
+Run both commands with terminal input and output attached. The lab stops if
+it cannot hide passphrase input. Do not pipe passwords to these commands.
 Disconnect the CA folder after provisioning. Stop the console and rerun the second
 command with only the service passphrase. The original outbox, certificates, version
 checks and register survive. Browser codes change on each launch. Use one supervisor
@@ -89,7 +92,8 @@ existing `.venv` are excluded from the archive. Persistent lab folders are never
 needed. The temporary environment and test records are removed on exit.
 
 A successful run prints JSON with the commit, tree, Linux distribution ID,
-Python and package versions, test counts and checks. Keep this output with the
+Python and package versions, test counts and checks. The `observations` section
+contains the measured rows from each demo. Keep this output with the
 release under review. To save it, redirect standard output to a new file outside
 the checkout. Progress goes to standard error. A failure names the step to
 repeat using the commands below. A local run covers only that installation.
@@ -99,6 +103,24 @@ The release command rejects skips. GitHub Actions and local
 `python -m pytest -q --require-integration` also require explicit passes for
 HTTPS delivery, restart, live revocation, partial CRL refresh, both user roles
 and terminal recovery. For a focused local test, omit the flag.
+
+### Read the measured results
+
+To repeat a single experiment, add `--json` to any of the five demo commands.
+For example, run `.venv/bin/python -m hookpraman restart-demo --json`.
+The terminal and JSON views use the same observations. In the release JSON,
+look under `observations` for these results.
+
+| Experiment | What to compare |
+| --- | --- |
+| `demo` and `https-demo` | The final `sent` value is 41. Its decision is `retry`, but `register.sequence` is 42 and `register.count` is 2. |
+| `restart-demo` | A lost reply and a restart both show one write. The restart has no delivery, so `sent` is null. After 42, the retry, sequence 43 reusing the ID of 41 and late 40 all leave two writes. |
+| `attacks` | Compare each expected reason with the observed reason. Check that the **separate** register stays at 41 with one write for all eight cases. |
+| `orders` | Every row records the arrival order, each final sequence and both write counts. The register writes only when the arriving sequence exceeds every earlier one. |
+
+A missing row fails the experiment in JSON mode. The output excludes access
+codes, keys, event bodies and raw test logs. It records observations on the
+machine running the command. It cannot certify a different installation.
 
 ## Reproduce the checks
 
@@ -135,6 +157,7 @@ and terminal recovery. For a focused local test, omit the flag.
 | `receiver.py`, `register.py` | Apply authorisation, prevent replay and store accepted changes |
 | `api.py`, `https_lab.py` | Binary webhook receiver and temporary HTTPS test services |
 | `lab.py`, `scenarios.py`, `__main__.py` | Generate local identities, run experiments and display outcomes |
+| `observations.py` | Limited delivery and rejection results for terminal, JSON and browser views |
 | `custody.py`, `services.py` | Encrypted keys and outbox, CRL versions, process supervision |
 | `console.py`, `web/` | Local web views, role checks and read-only history |
 

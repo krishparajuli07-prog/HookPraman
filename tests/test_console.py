@@ -55,6 +55,9 @@ async def _exercise(pair, codes, desk, manager):
         assert (await browser.post("/api/send/40", headers=desk)).status_code == 409
         checks = (await browser.post("/api/checks", headers=desk)).json()["checks"]
         assert len(checks) == 8 and all(c["expected"] == c["reason"] for c in checks)
+        for check in checks:
+            assert set(check) == {"name", "reason", "expected", "register"}
+            assert check["register"] == {"sequence": 41, "status": "available", "count": 1}
         state = await browser.get("/api/state", headers=manager)
         assert state.headers["cache-control"] == "no-store"
         assert [e["sequence"] for e in state.json()["entries"]] == [42, 41]

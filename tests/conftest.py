@@ -23,6 +23,10 @@ class RequiredIntegration:
             "tests/test_services.py::test_partial_crl_refresh_blocks_retry_and_new_write",
             "tests/test_console.py::test_two_users_and_isolated_checks",
             "tests/test_terminal.py::test_console_stop_and_reopen",
+            "tests/test_terminal.py::test_no_echo_fallback",
+            "tests/test_terminal.py::test_redirected_prompts_refused[init]",
+            "tests/test_terminal.py::test_redirected_prompts_refused[console]",
+            "tests/test_observations.py::test_receipts_have_current_state[restart-demo]",
         }
 
     def pytest_runtest_logreport(self, report):

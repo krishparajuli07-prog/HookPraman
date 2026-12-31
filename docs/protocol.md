@@ -113,7 +113,10 @@ Both directories are needed at creation. Services can restart with the CA
 directory disconnected. The administrator is responsible for keeping it offline.
 
 The persistent CLI derives separate service and administrator secrets using
-scrypt (N = 65536, r = 8, p = 1, 16 random salt bytes per password). HKDF-SHA256
+scrypt (N = 65536, r = 8, p = 1, 16 random salt bytes per password). The
+interactive commands require a terminal. A warning that hidden input is
+unavailable terminates the prompt before the visible-input fallback.
+HKDF-SHA256
 labels separate role secrets, PKCS#8 passwords and the outbox key. The library
 encrypts each PKCS#8 private key. Mode-0600 files are created exclusively.
 Key loading checks ownership, permissions and correspondence with the local
@@ -146,7 +149,7 @@ before issuing codes. This models local roles, with no external identity provide
 | --- | --- | --- |
 | `GET /api/state` | Both | Identity and a read-only projection of accepted events |
 | `POST /api/send/{number}` | Desk | Receipt for 40, 41 or 42, or a generic refusal |
-| `POST /api/checks` | Desk | Eight local rejection results from a separate database |
+| `POST /api/checks` | Desk | Eight isolated results with expected reason, observed reason and register snapshot |
 
 The browser never receives the service token, signed artifact, notes or key
 material. A manager request to send or launch checks gets HTTP 403. Unauthenticated

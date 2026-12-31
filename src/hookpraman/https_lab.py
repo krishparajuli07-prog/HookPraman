@@ -24,6 +24,7 @@ from .envelope import Signed, seal
 from .events import Rejected
 from .fixtures import example
 from .lab import Lab
+from .observations import Delivery
 from .pki import Authority, Trust, utc_now
 from .register import Snapshot
 
@@ -140,7 +141,7 @@ def _publisher(
     return app
 
 
-def https_demo(folder: Path) -> list[str]:
+def https_steps(folder: Path) -> list[Delivery]:
     """Start both applications and require certificate-verified HTTPS for every hop."""
     lab = Lab.fresh(folder / "https.db")
     token = secrets.token_urlsafe(32)
@@ -167,10 +168,12 @@ def https_demo(folder: Path) -> list[str]:
             res = driver.post(desk + f"/demo/{n}", headers={"Authorization": f"Bearer {token}"})
             res.raise_for_status()
             data = res.json()
-            if data["delivery"] != decision or data["sequence"] != n or lab.state() != expected:
+            current = lab.state()
+            if data["delivery"] != decision or data["sequence"] != n or current != expected:
                 raise RuntimeError("incorrect delivery result")
-            rows.append(
-                f"HTTPS  {n}  {decision:5}  L-07  {expected.status:14}  "
-                f"current={expected.sequence}  writes={expected.count}"
-            )
+            rows.append(Delivery(data["sequence"], data["delivery"], current))
     return rows
+
+
+def https_demo(folder: Path) -> list[str]:
+    return ["HTTPS  " + row.line() for row in https_steps(folder)]

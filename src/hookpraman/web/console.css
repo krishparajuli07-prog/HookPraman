@@ -341,12 +341,18 @@ hr {
 .test {
   display: flex;
   justify-content: space-between;
-  gap: 10px;
+  gap: 5px 10px;
   flex-wrap: wrap;
   align-items: center;
   font-size: 14px;
   border-top: 1px solid var(--line);
   padding-top: 10px;
+}
+.test small {
+  flex-basis: 100%;
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 .test b {
   color: var(--teal);
@@ -491,7 +497,7 @@ footer {
   #asset {
     padding: 17px;
   }
-  #sync {
+  #sync.ready {
     display: none;
   }
   .stats {

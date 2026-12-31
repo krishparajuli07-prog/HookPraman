@@ -78,9 +78,15 @@ def verify(folder: Path) -> dict:
         case.find(tag) is not None for case in cases for tag in ("skipped", "failure", "error")
     ):
         raise SystemExit("Release verification requires a full run with no skips.")
+    observations = {}
     for name in DEMOS:
-        if not run("hookpraman", name).strip():
+        try:
+            rows = json.loads(run("hookpraman", name, "--json"))
+        except ValueError:
+            raise SystemExit(f"Invalid demonstration output for {name}") from None
+        if not isinstance(rows, list) or not rows:
             raise SystemExit(f"Missing demonstration output for {name}")
+        observations[name] = rows
     packages = json.loads(run("pip", "list", "--format=json", "--disable-pip-version-check"))
     return {
         "commit": revision,
@@ -88,6 +94,7 @@ def verify(folder: Path) -> dict:
         "os": platform.freedesktop_os_release()["ID"],
         "python": platform.python_version(),
         "versions": {pkg["name"]: pkg["version"] for pkg in packages},
+        "observations": observations,
         "passed": len(cases),
         "skipped": 0,
         "checks": ["MIT header", "pip check", "ruff check", "ruff format", *DEMOS],

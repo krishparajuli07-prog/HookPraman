@@ -1,17 +1,18 @@
 """Repeatable local experiments. Fail the command if an assertion is violated."""
 
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from itertools import permutations
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from .events import Rejected
 from .fixtures import example
-from .https_lab import https_demo
+from .https_lab import https_demo, https_steps
 from .lab import TECH, Lab, enrol
+from .observations import Delivery, Rejection
 from .pki import Authority, utc_now
 from .register import Register, Snapshot
-from .services import restart_demo
+from .services import recovery_steps, restart_demo
 
 
 def _expect(ok: bool, reason: str) -> None:
@@ -19,7 +20,7 @@ def _expect(ok: bool, reason: str) -> None:
         raise RuntimeError(reason)
 
 
-def demo(folder: Path) -> list[str]:
+def delivery_steps(folder: Path) -> list[Delivery]:
     lab = Lab.fresh(folder / "demo.db")
     earlier = lab.technician.sign(example(41))
     later = lab.technician.sign(example(42))
@@ -37,14 +38,15 @@ def demo(folder: Path) -> list[str]:
         if current is None:
             raise RuntimeError("missing snapshot")
         _expect(receipt.delivery == want and current == state, "unexpected register state")
-        rows.append(
-            f"{receipt.sequence}  {receipt.delivery:5}  L-07  {current.status:14}  "
-            f"current={current.sequence}  writes={current.count}"
-        )
+        rows.append(Delivery(receipt.sequence, receipt.delivery, current))
     return rows
 
 
-def rejection_checks(folder: Path) -> list[dict[str, str]]:
+def demo(folder: Path) -> list[str]:
+    return [row.line() for row in delivery_steps(folder)]
+
+
+def rejection_checks(folder: Path) -> list[Rejection]:
     lab = Lab.fresh(folder / "attacks.db")
     lab.receiver.receive(lab.encrypt(lab.technician.sign(example(41))))
     before = lab.state()
@@ -78,17 +80,20 @@ def rejection_checks(folder: Path) -> list[dict[str, str]]:
             actual = str(exc)
         else:
             actual = "accepted"
-        _expect(actual == expected and trial.state() == before, f"{name} failed: {actual}")
-        rows.append({"name": name, "expected": expected, "reason": actual})
+        current = trial.state()
+        _expect(actual == expected and current == before, f"{name} failed: {actual}")
+        rows.append(Rejection(name, expected, actual, current))
     return rows
 
 
 def attacks(folder: Path) -> list[str]:
     rows = ["Control accepted | L-07 available | sequence 41 | writes 1"]
     for check in rejection_checks(folder):
+        state = check.register
         rows.append(
-            f"PASS  {check['name']:25} expected={check['expected']} "
-            f"actual={check['reason']} unchanged=yes"
+            f"PASS  {check.name:25} expected={check.expected} "
+            f"actual={check.reason} unchanged=yes  current={state.sequence} "
+            f"{state.status} writes={state.count}"
         )
     return rows
 
@@ -129,6 +134,15 @@ def orders(folder: Path) -> list[Trial]:
         if state is None:
             raise RuntimeError("missing snapshot")
         trials.append(Trial(order, last, len(seen), state.sequence, state.count))
+    _expect(len(trials) == 6 and len({row.order for row in trials}) == 6, "missing order")
+    for row in trials:
+        a, b, c = row.order
+        writes = 1 + (b > a) + (c > max(a, b))
+        _expect(
+            (row.baseline, row.baseline_writes, row.protected, row.protected_writes)
+            == (c, 3, 42, writes),
+            "unexpected order or write count",
+        )
     return trials
 
 
@@ -157,3 +171,18 @@ def run(name: str) -> list[str]:
             "https-demo": https_demo,
             "restart-demo": restart_demo,
         }[name](Path(folder))
+
+
+def observations(name: str) -> list[dict]:
+    """Export only the measured demo fields. Never serialise a service or signed event."""
+    with TemporaryDirectory(prefix="hookpraman-") as folder:
+        experiment, count = {
+            "demo": (delivery_steps, 3),
+            "https-demo": (https_steps, 3),
+            "restart-demo": (recovery_steps, 6),
+            "attacks": (rejection_checks, 8),
+            "orders": (orders, 6),
+        }[name]
+        rows = experiment(Path(folder))
+        _expect(len(rows) == count, "incomplete demonstration")
+        return [asdict(row) for row in rows]

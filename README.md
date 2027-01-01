@@ -68,6 +68,19 @@ command with only the service passphrase. The original outbox, certificates, ver
 checks and register survive. Browser codes change on each launch. Use one supervisor
 per folder. Never share these folders, passwords or codes.
 
+**Keep the databases together.** This revision creates matching checkpoints
+in `register.db` and `versions.db` during setup. A missing, empty or mismatched
+database stops the lab. A disconnected browser shows the last known status
+until it can read the pair again. Stop the services and recover the original
+current files together. Never create an empty replacement, edit a checkpoint
+or mix backups. Restoring both databases to the same earlier moment can still
+undo updates and revocations.
+
+**Upgrading from an earlier lab.** Older folders without checkpoints cannot
+prove that their histories match. Keep those folders intact. Use their original
+revision for inspection within its validity period. To test this revision,
+start a separate exercise with new paths. There is no in-place migration.
+
 **Lifetime.** The lab issues one-day CRLs and TLS certificates. The stored exercise
 therefore runs for up to 24 hours, subject to the local clock. Expired trust data
 stops verification. There is no automatic renewal. Start a new exercise with two new
@@ -102,7 +115,9 @@ Check the branch and pull request runs separately for the same revision.
 The release command rejects skips. GitHub Actions and local
 `python -m pytest -q --require-integration` also require explicit passes for
 HTTPS delivery, restart, live revocation, partial CRL refresh, both user roles
-and terminal recovery. For a focused local test, omit the flag.
+and terminal recovery. The mandatory storage tests also cover mismatched
+histories, a missing live register, concurrent retries and failed commits.
+For a focused local test, omit the flag.
 
 ### Read the measured results
 
@@ -159,6 +174,7 @@ machine running the command. It cannot certify a different installation.
 | `lab.py`, `scenarios.py`, `__main__.py` | Generate local identities, run experiments and display outcomes |
 | `observations.py` | Limited delivery and rejection results for terminal, JSON and browser views |
 | `custody.py`, `services.py` | Encrypted keys and outbox, CRL versions, process supervision |
+| `storage.py` | Paired SQLite transactions and checks for missing or inconsistent files |
 | `console.py`, `web/` | Local web views, role checks and read-only history |
 
 ## Configuration and limits

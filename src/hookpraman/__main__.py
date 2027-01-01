@@ -3,6 +3,7 @@
 import argparse
 import json
 import secrets
+import sqlite3
 import sys
 import warnings
 from getpass import GetPassWarning, getpass
@@ -73,6 +74,8 @@ def main() -> None:
         else:
             for row in run(args.experiment):
                 print(row)
+    except sqlite3.Error:
+        parser.exit(1, "Lab stopped. Check the original register and version databases together.\n")
     except (ValueError, OSError, RuntimeError) as error:
         parser.exit(1, f"Lab stopped. {error}\n")
     except KeyboardInterrupt:

@@ -34,7 +34,7 @@ def create_app(receiver: Receiver) -> FastAPI:
         except Rejected:
             # No certificate details, reason oracle or decrypted input over HTTP.
             raise HTTPException(400, "delivery rejected") from None
-        except sqlite3.Error:
+        except (sqlite3.Error, OSError):
             raise HTTPException(503, "register unavailable") from None
         return asdict(receipt)
 

@@ -4,6 +4,7 @@ import hmac
 import os
 import secrets
 import socket
+import sqlite3
 import ssl
 import threading
 import time
@@ -135,6 +136,8 @@ def _publisher(
             return result.json()
         except Rejected:
             raise HTTPException(409, "update refused") from None
+        except (sqlite3.Error, OSError):
+            raise HTTPException(503, "register unavailable") from None
         except httpx.HTTPError:
             raise HTTPException(502, "receipt unavailable") from None
 

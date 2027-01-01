@@ -4,8 +4,6 @@ import base64
 import os
 import secrets
 import sqlite3
-import stat
-from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -22,6 +20,8 @@ from .events import Rejected
 from .fixtures import example
 from .lab import COLLEGE, MANAGER, TECH, Signer
 from .pki import CRL, Authority, Trust, utc_now, validate_crl
+from .register import Register
+from .storage import paired, protected
 
 PEM = serialization.Encoding.PEM
 DER = serialization.Encoding.DER
@@ -54,18 +54,6 @@ def _write(path: Path, content: bytes) -> None:
         stream.write(content)
 
 
-def _protected(path: Path, *, directory: bool = False) -> None:
-    details = path.lstat()
-    correct = stat.S_ISDIR if directory else stat.S_ISREG
-    if (
-        not correct(details.st_mode)
-        or details.st_uid != os.getuid()
-        or details.st_mode & 0o077
-        or (not directory and details.st_nlink != 1)
-    ):
-        raise PermissionError("unsafe lab file or directory")
-
-
 def _save(folder: Path, name: str, key, cert: x509.Certificate, secret: bytes) -> None:
     _write(folder / f"{name}.pem", cert.public_bytes(PEM))
     _write(
@@ -83,9 +71,9 @@ def certificate(folder: Path, name: str) -> x509.Certificate:
 
 
 def private_key(folder: Path, name: str, secret: bytes):
-    _protected(folder, directory=True)
+    protected(folder, directory=True)
     path = folder / f"{name}.key"
-    _protected(path)
+    protected(path)
     key = serialization.load_pem_private_key(path.read_bytes(), key_password(secret, name))
     if key.public_key() != certificate(folder, name).public_key():
         raise Rejected("key_mismatch")
@@ -134,11 +122,14 @@ def provision(data: Path, offline: Path, master: bytes, admin: bytes) -> None:
                 body = cipher.encrypt(nonce, signer.sign(example(n))._pack(), APP + str(n).encode())
                 _write(data / f"{n}.sealed", nonce + body)
     _write(data / "versions.db", b"")
-    with closing(sqlite3.connect(data / "versions.db")) as db, db:
-        db.execute("CREATE TABLE versions(ca BLOB PRIMARY KEY, number TEXT, digest BLOB)")
-        for ca in (root, issuer):
-            db.execute("INSERT INTO versions VALUES (?, '-1', NULL)", (fingerprint(ca.cert),))
     _write(data / "register.db", b"")
+    with paired(data, write=True, initialise=True) as db:
+        Register.create_schema(db)
+        db.execute("CREATE TABLE policy.versions(ca BLOB PRIMARY KEY, number TEXT, digest BLOB)")
+        for ca in (root, issuer):
+            db.execute(
+                "INSERT INTO policy.versions VALUES (?, '-1', NULL)", (fingerprint(ca.cert),)
+            )
     store = Store(data)
     trust = store.trust()
     for role, who in ROLES.items():
@@ -160,7 +151,9 @@ class Store:
             raise Rejected("missing_or_invalid_crl") from None
 
         pin = fingerprint(ca)
-        prior = db.execute("SELECT number,digest FROM versions WHERE ca=?", (pin,)).fetchone()
+        prior = db.execute(
+            "SELECT number,digest FROM policy.versions WHERE ca=?", (pin,)
+        ).fetchone()
         if prior is None:
             raise Rejected("unknown_authority")
         number, digest = int(prior[0]), crl.fingerprint(hashes.SHA256())
@@ -168,23 +161,20 @@ class Store:
             raise Rejected("crl_rollback")
         if current > number:
             db.execute(
-                "UPDATE versions SET number=?,digest=? WHERE ca=?",
+                "UPDATE policy.versions SET number=?,digest=? WHERE ca=?",
                 (str(current), digest, pin),
             )
         return crl
 
     def trust(self) -> Trust:
         """Remember each valid advance, but require both lists to return trust."""
-        _protected(self.data, directory=True)
-        path = self.data / "versions.db"
-        _protected(path)
+        protected(self.data, directory=True)
         root = certificate(self.data, "root")
         issuer = certificate(self.data, "issuer")
         issuer.verify_directly_issued_by(root)
         lists = {}
         failure = None
-        with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=rw", uri=True)) as db, db:
-            db.execute("BEGIN IMMEDIATE")
+        with paired(self.data, write=True) as db:
             for name, ca in (("root", root), ("issuer", issuer)):
                 try:
                     lists[name] = self._observe(db, name, ca)

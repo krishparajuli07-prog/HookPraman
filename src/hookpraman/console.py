@@ -5,7 +5,6 @@ import secrets
 import socket
 import sqlite3
 import sys
-from contextlib import closing
 from importlib.resources import files
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -13,6 +12,7 @@ from tempfile import TemporaryDirectory
 import httpx
 import uvicorn
 from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .custody import ROLES, Store, certificate, derive, private_key
@@ -20,12 +20,12 @@ from .events import Rejected
 from .pki import utc_now
 from .scenarios import rejection_checks
 from .services import Services, services
+from .storage import paired
 
 
 def _history(data: Path) -> list[dict]:
     """The manager reads a limited projection through a read-only SQLite connection."""
-    uri = (data / "register.db").resolve().as_uri() + "?mode=ro"
-    with closing(sqlite3.connect(uri, uri=True)) as db:
+    with paired(data) as db:
         db.row_factory = sqlite3.Row
         return [
             dict(row)
@@ -64,6 +64,11 @@ def console_app(pair: Services, codes: dict[str, str]) -> FastAPI:
         )
         return response
 
+    @app.exception_handler(sqlite3.Error)
+    @app.exception_handler(OSError)
+    async def unavailable(request: Request, error: Exception):
+        return JSONResponse({"detail": "register unavailable"}, status_code=503)
+
     def authorised(request: Request, *, write: bool = False) -> str:
         supplied = request.headers.get("authorization", "").encode()
         for role, code in codes.items():
@@ -73,7 +78,7 @@ def console_app(pair: Services, codes: dict[str, str]) -> FastAPI:
                 try:
                     trust = Store(pair.data).trust()
                     trust.check(certificate(pair.data, role), ROLES[role], utc_now())
-                except (ValueError, OSError, sqlite3.Error):
+                except ValueError:
                     raise HTTPException(403, "identity unavailable") from None
                 return role
         raise HTTPException(401, "enter a valid access code")

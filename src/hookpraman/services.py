@@ -16,7 +16,7 @@ import httpx
 import uvicorn
 
 from .api import create_app
-from .custody import Store, _protected, certificate, derive, key_password, private_key, provision
+from .custody import Store, certificate, derive, key_password, private_key, provision
 from .envelope import Signed, seal
 from .fixtures import example
 from .https_lab import _publisher
@@ -54,14 +54,13 @@ def _worker(data: Path, role: str, secret: bytes, sock, stop, destination, token
     private_key(data, role + "-tls", secret)
     with ExitStack() as stack:
         if role == "register":
-            _protected(data / "register.db")
             receiver = Receiver(
                 COLLEGE.organisation,
                 frozenset({(TECH.organisation, TECH.name, "L-07")}),
                 key,
                 recipient,
                 trust,
-                Register(data / "register.db"),
+                Register(data, persistent=True),
                 store.trust,
             )
             app = create_app(receiver)
@@ -151,7 +150,7 @@ class Services:
             )
 
     def state(self) -> Snapshot | None:
-        return Register(self.data / "register.db").current(
+        return Register(self.data, persistent=True).current(
             TECH.organisation, COLLEGE.organisation, "L-07"
         )
 
@@ -160,6 +159,9 @@ class Services:
 def services(data: Path, master: bytes, *, lose_reply: bool = False) -> Iterator[Services]:
     """The supervisor retains the master and never needs the CA keys."""
     private_key(data, "register", derive(master, "register"))
+    # Reject incomplete history before spawning children or publishing a URL.
+    Store(data).trust()
+    Register(data, persistent=True).current(TECH.organisation, COLLEGE.organisation, "L-07")
     token = secrets.token_urlsafe(32)
     with (
         _process(data, "register", derive(master, "register")) as (register, rpid),

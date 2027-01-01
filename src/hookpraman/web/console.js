@@ -47,6 +47,7 @@ function signOut() {
 }
 
 function display(state) {
+  $("#error").textContent = "";
   const desk = state.role === "desk";
   $("#user").textContent = state.identity;
   $("#title").textContent = desk ? "Repair desk" : "College register";
@@ -91,7 +92,7 @@ async function refresh() {
     const state = await request("state");
     if (session === generation && id === revision) display(state);
   } catch {
-    if (session !== generation) return;
+    if (session !== generation || id !== revision) return;
     $("#sync").className = "";
     $("#sync").textContent = "Offline · Last known state";
     $("#error").textContent = "Register unavailable. Try again.";

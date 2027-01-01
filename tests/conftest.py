@@ -17,6 +17,11 @@ class RequiredIntegration:
 
     def __init__(self):
         self.pending = {
+            "tests/test_checkpoint.py::test_restart_requires_current_register",
+            "tests/test_checkpoint.py::test_live_register_loss",
+            "tests/test_checkpoint.py::test_earlier_versions_cannot_undo_revocation",
+            "tests/test_checkpoint.py::test_checkpoint_failure_rolls_back_receipt",
+            "tests/test_checkpoint.py::test_parallel_retry_and_read_only_history",
             "tests/test_https.py::test_https_services",
             "tests/test_services.py::test_lost_reply_after_restart",
             "tests/test_services.py::test_supervisor_error_stops_workers",

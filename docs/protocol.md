@@ -141,6 +141,28 @@ version of the other list acceptable again. Database failure still aborts the
 transaction and stops verification. A missing version database requires recovery.
 Protect the database and public trust store together.
 
+## Detecting a partial restore
+
+A database that opens successfully can still be the wrong copy. If a register
+backup ends at 41, it can present a faulty laptop as available. If an older
+version database accompanies an older signed list, it can hide a revocation.
+
+During initial provisioning, both databases receive the same random 32-byte
+generation marker. Each persistent operation opens existing owner-only files
+and attaches the version database to the register. A transaction compares
+the two markers before using the data. Reads of the history use read-only
+connections to both files. Writers use `BEGIN IMMEDIATE`. A new receipt or a
+CRL version advance replaces both markers inside that transaction. If either
+update fails, the transaction rolls back. A retry with unchanged trust data
+leaves both databases untouched.
+
+This lab requires local disk files and SQLite's DELETE journal mode for
+multi-file commits. It refuses WAL mode, missing checkpoints and mismatched
+generations. Standalone experiments still create isolated disposable registers.
+The markers detect accidental mixing of files from different generations.
+They are public consistency metadata, with no protection against someone
+who can edit the database contents or restore a matching older pair.
+
 ## Browser console
 
 The local HTTP console accepts only the loopback host and denies cross-origin
@@ -157,7 +179,9 @@ before issuing codes. This models local roles, with no external identity provide
 The browser never receives the service token, signed artifact, notes or key
 material. A manager request to send or launch checks gets HTTP 403. Unauthenticated
 state requests get HTTP 401. An unknown receipt is distinct from a rejected event.
-After a lost reply check the register and retry the original event.
+After a lost reply check the register and retry the original event. Storage
+errors during state retrieval return HTTP 503 without a history. The browser
+labels the previously displayed result as offline until a successful refresh.
 
 ## Threat model and remaining limits
 
@@ -171,8 +195,8 @@ This is a teaching protocol without external security review. It trusts the
 local clock, administrator, role bindings, host and databases. All processes
 share a local user account. The supervisor can derive all runtime role secrets.
 Rollback protection assumes the locally recorded CRL versions remain intact.
-Restoring all host state together can reverse both a version record and a
-register entry. Certificate renewal, a network CRL publisher and production
+Restoring both databases together can reverse a version record and a
+register entry even if the rest of the host is unchanged. Certificate renewal, a network CRL publisher and production
 enrolment are outside this one-day exercise. Compromise of the
 static recipient secret can expose captured historic envelopes. The database stores a
 digest and fingerprint, which alone cannot reproduce a signature for independent audit.

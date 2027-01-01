@@ -140,3 +140,35 @@ The supervisor now closes a dedicated pipe for each worker. The mandatory
 checks that both workers have left the active child list and reads back the
 committed state. Run `python -m pytest -q -W error tests/test_services.py tests/test_terminal.py`
 to check shutdown with warnings treated as errors.
+
+## Partial restore and live storage loss, 1 January 2027
+
+A local Debian run of the source suite passed 87 tests with integration
+enforcement and warnings treated as errors. Reproduce the storage cases with
+`python -m pytest -q tests/test_checkpoint.py` in an installed checkout.
+The first three probes reproduced failures on the earlier tree at
+[26587ba](https://github.com/krishparajuli07-prog/HookPraman/commit/26587bae6aa33a3ef1ce11e189496a3567a407db).
+
+| Probe on synthetic state | Earlier behaviour | Result with paired checkpoints |
+| --- | --- | --- |
+| Restore the register saved at 41 after committing 42 | Services started with stale history | Startup stopped before either worker launched. Restoring the current file allowed a retry of 41 with 42 current and two writes. |
+| Restore the old issuer list and its version database after revocation | The earlier database passed the trust refresh | A mismatched pair failed. With the current database back, the old list failed as a rollback. |
+| Remove the live register between requests | Reading state recreated the file | The state read failed. The desk and manager returned 503 and no file was created. Restoring the file retained both rows. |
+
+An additional test aborted the second marker update during delivery of 42.
+The desk received no receipt. The register still held only 41. After removing
+the simulated failure, 42 committed as new. Two concurrent HTTPS deliveries
+of 41 produced one new row and one retry. Neither a further retry nor a late
+40 changed the database bytes. Read-only queries could write to neither file.
+
+Both file positions were tested with a second hard link, a symbolic link,
+overly broad permissions, a missing marker and WAL mode. All stopped the
+operation. These checks do not simulate power loss, a malicious administrator
+or rollback of both matching files. See [recovery limits](protocol.md#detecting-a-partial-restore).
+
+In a separate Chromium 158 session, the desk and read-only manager displayed
+the same two committed rows. With the register file unavailable, both tabs
+showed “Offline · Last known state” at 42. A send produced “Receipt unavailable”.
+After the original file returned, the manager went live and retrying 41
+preserved 42 with two writes. The eight isolated checks each displayed 41
+and one write. Both views fit widths of 1366, 390 and 360 pixels.

@@ -3,12 +3,14 @@
 import hashlib
 import hmac
 import sqlite3
-from contextlib import closing
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
 from .events import Rejected, RepairEvent
+from .storage import paired
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS accepted (
@@ -45,13 +47,32 @@ class Receipt:
 class Register:
     """Each accepted row is a snapshot. The largest per-asset sequence is current."""
 
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, *, persistent: bool = False) -> None:
         self.path = path
-        with closing(sqlite3.connect(path)) as db:
-            db.execute(_SCHEMA)
+        self.persistent = persistent
+        if not persistent:
+            # Standalone experiments own a single disposable database.
+            with closing(sqlite3.connect(path)) as db:
+                self.create_schema(db)
+
+    @staticmethod
+    def create_schema(db: sqlite3.Connection) -> None:
+        db.execute(_SCHEMA)
+
+    @contextmanager
+    def _transaction(self, *, write: bool = False) -> Iterator[sqlite3.Connection]:
+        if self.persistent:
+            with paired(self.path, write=write) as db:
+                yield db
+        else:
+            mode = "rw" if write else "ro"
+            uri = self.path.resolve().as_uri() + "?mode=" + mode
+            with closing(sqlite3.connect(uri, uri=True)) as db, db:
+                db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+                yield db
 
     def current(self, provider: str, college: str, asset: str) -> Snapshot | None:
-        with closing(sqlite3.connect(self.path)) as db:
+        with self._transaction() as db:
             row = db.execute(
                 """SELECT sequence, status, count(*) OVER ()
                 FROM accepted WHERE provider=? AND college=? AND asset=?
@@ -65,9 +86,8 @@ class Register:
         event = RepairEvent.parse(raw)
         digest = hashlib.sha256(raw).digest()
         scope = (event.provider, event.college)
-        with closing(sqlite3.connect(self.path, timeout=5)) as db, db:
-            # Take the writer lock before either read. A parallel copy must re-check.
-            db.execute("BEGIN IMMEDIATE")
+        # Both backends hold a writer lock before looking up the receipt.
+        with self._transaction(write=True) as db:
             previous = db.execute(
                 """SELECT digest, outcome FROM accepted
                 WHERE provider=? AND college=? AND event_id=?""",

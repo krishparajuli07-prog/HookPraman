@@ -60,3 +60,22 @@ def test_partial_results_never_print_success(monkeypatch, capsys):
         _run(monkeypatch, capsys, "attacks")
     assert failure.value.code == 1
     assert not capsys.readouterr().out
+
+
+@pytest.mark.parametrize("only", ["register", "desk"])
+def test_single_worker_recovery(only, monkeypatch, capsys):
+    """Replace one worker after the missing reply and complete the original sequence."""
+    monkeypatch.setattr(sys, "argv", ["hookpraman", "restart-demo", "--only", only, "--json"])
+    main()
+    rows = json.loads(capsys.readouterr().out)
+    assert [(row["sent"], row["decision"]) for row in rows] == [
+        (41, "reply lost"),
+        (None, f"{only} restarted"),
+        (42, "new"),
+        (41, "retry"),
+        (43, "reused ID rejected"),
+        (40, "late rejected"),
+    ]
+    assert [row["register"] for row in rows] == [
+        {"sequence": 41, "status": "available", "count": 1}
+    ] * 2 + [{"sequence": 42, "status": "out_of_service", "count": 2}] * 4

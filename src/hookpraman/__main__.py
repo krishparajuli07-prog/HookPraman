@@ -41,7 +41,15 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="HookPraman local repair webhook lab")
     commands = parser.add_subparsers(dest="experiment", required=True)
     for name in ("demo", "attacks", "orders", "https-demo", "restart-demo"):
-        commands.add_parser(name).add_argument(
+        command = commands.add_parser(name)
+        if name == "restart-demo":
+            command.add_argument(
+                "--only",
+                choices=["register", "desk", "both"],
+                default="both",
+                help="restart only the named service or both (default)",
+            )
+        command.add_argument(
             "--json", action="store_true", help="print measured register results as JSON"
         )
     init = commands.add_parser("init", help="create a new lab in two separate directories")
@@ -49,6 +57,7 @@ def main() -> None:
     init.add_argument("--offline", type=Path, required=True)
     console = commands.add_parser("console", help="open the local operator and manager views")
     console.add_argument("--state", type=Path)
+    parser.set_defaults(only="both")
     args = parser.parse_args()
     try:
         if args.experiment in ("init", "console") and not (
@@ -70,9 +79,9 @@ def main() -> None:
                     provision(base / "online", base / "offline", master, secrets.token_bytes(32))
                     serve_console(base / "online", master)
         elif args.json:
-            print(json.dumps(observations(args.experiment), indent=2))
+            print(json.dumps(observations(args.experiment, args.only), indent=2))
         else:
-            for row in run(args.experiment):
+            for row in run(args.experiment, args.only):
                 print(row)
     except sqlite3.Error:
         parser.exit(1, "Lab stopped. Check the original register and version databases together.\n")

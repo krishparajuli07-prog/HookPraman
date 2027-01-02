@@ -166,24 +166,31 @@ class Store:
             )
         return crl
 
-    def trust(self) -> Trust:
-        """Remember each valid advance, but require both lists to return trust."""
-        protected(self.data, directory=True)
+    def trust_locked(self, db: sqlite3.Connection) -> Trust:
+        """Refresh both lists while the caller owns the paired writer transaction."""
         root = certificate(self.data, "root")
         issuer = certificate(self.data, "issuer")
         issuer.verify_directly_issued_by(root)
         lists = {}
         failure = None
-        with paired(self.data, write=True) as db:
-            for name, ca in (("root", root), ("issuer", issuer)):
-                try:
-                    lists[name] = self._observe(db, name, ca)
-                except Rejected as exc:
-                    # Finish checking the other CA. Raising here would roll back its floor.
-                    failure = failure or exc
+        for name, ca in (("root", root), ("issuer", issuer)):
+            try:
+                lists[name] = self._observe(db, name, ca)
+            except Rejected as exc:
+                # An unusable companion must not hide a valid advance.
+                failure = failure or exc
         if failure is not None:
             raise failure
         return Trust(root, issuer, lists["root"], lists["issuer"])
+
+    def trust(self) -> Trust:
+        """For callers outside the register, commit advances before reporting rejection."""
+        with paired(self.data, write=True) as db:
+            try:
+                return self.trust_locked(db)
+            except Rejected as exc:
+                failure = exc
+        raise failure
 
     def snapshot(self, number: int, secret: bytes) -> Signed:
         if number not in (40, 41, 42):

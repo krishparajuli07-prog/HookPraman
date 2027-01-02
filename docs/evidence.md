@@ -172,3 +172,54 @@ showed “Offline · Last known state” at 42. A send produced “Receipt unava
 After the original file returned, the manager went live and retrying 41
 preserved 42 with two writes. The eight isolated checks each displayed 41
 and one write. Both views fit widths of 1366, 390 and 360 pixels.
+
+## Trust during a write and independent restarts, 2 January 2027
+
+The local Debian source suite passed 112 tests with warnings treated as
+errors and required integration checks enabled. Ruff lint and formatting
+passed. Run `python -m pytest -q -W error --require-integration` from an
+installed checkout.
+
+### Trust at the writer lock
+
+Six regression tests failed against the code at
+[1681d04](https://github.com/krishparajuli07-prog/HookPraman/commit/1681d04a8231ae521766196b71afff796c4b583d).
+Four inserted a signed revocation just before the register obtained its
+writer lock. One advanced the clock across the list expiry at that boundary.
+The sixth kept the same desk running after one simulated lost reply.
+
+| Controlled condition | Earlier outcome | Observed after the change |
+| --- | --- | --- |
+| Revoke the technician or issuer while 41 waits | Returned the previous receipt | Both retries refused as `revoked_certificate` |
+| Revoke the technician or issuer while 42 waits | Accepted a new write | Both writes refused as `revoked_certificate` |
+| Advance the verifier clock by two days while 41 waits | Returned the previous receipt | Refused as `stale_crl` |
+| Keep the same desk after losing the reply for 41 | Sending 42 also returned 502 | 42 succeeded, then 41 returned its original receipt |
+
+Every refusal in the first five cases left 41 available with one row.
+Separate cases learned a newer CRL during a refused delivery. A revoked
+signer, late sequence or missing companion list all kept the newer version.
+Restoring the old list then failed with `crl_rollback`. These are deterministic
+tests of the ordering of operations, independent of thread scheduling.
+
+### Three recovery runs
+
+Run `python -m hookpraman restart-demo`, then repeat with `--only register`
+and `--only desk`. Each run starts in a separate temporary folder.
+
+| Workers replaced | State after lost reply and replacement | After 42 and the retry of 41 | Conflicting 43 and late 40 |
+| --- | --- | --- | --- |
+| Both | 41, one write | 42, two writes | Both refused, 42 unchanged |
+| Register only | 41, one write | 42, two writes | Both refused, 42 unchanged |
+| Desk only | 41, one write | 42, two writes | Both refused, 42 unchanged |
+
+Each run verified which process IDs changed. A replacement desk refused
+the prior authorisation with 403. A surviving desk received the next reply
+through the same register address. No process IDs or authorisation values
+are included in the JSON results.
+
+In a separate local Chromium 158 check, both views showed 42 after the retry
+and late delivery. The eight isolated cases each showed 41 and one write.
+Both tabs labelled the last known state during a simulated register outage
+and recovered with two writes. The views fit widths of 1366, 390 and 360
+pixels. The CachyOS-only release check refused the Debian host and produced
+no JSON. The target installation remains unverified.

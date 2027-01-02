@@ -10,7 +10,7 @@ HookPraman returns the old receipt and keeps 42 current.
 This local Linux lab uses fictional records. Choose the two-user browser console or run
 repeatable terminal experiments. A desk sends signed, encrypted snapshots over HTTPS.
 A college verifies them and keeps the newest authorised sequence in SQLite. The separate
-restart experiment loses a reply after commit and restarts both service processes.
+restart experiment loses a reply after commit and restarts either service or both.
 
 ## Run on CachyOS using Fish
 
@@ -100,6 +100,8 @@ python -I tools/verify_release.py
 The script checks the MIT header and package metadata, exports the exact Git
 commit into a temporary directory, installs the package in a new environment,
 then runs dependency checks, Ruff, the test suite and all five terminal demos.
+It repeats recovery for the desk alone and the register alone. The seven
+runs produce 38 measured rows.
 Uncommitted changes or untracked files stop the run. Ignored files such as an
 existing `.venv` are excluded from the archive. Persistent lab folders are never
 needed. The temporary environment and test records are removed on exit.
@@ -119,6 +121,37 @@ and terminal recovery. The mandatory storage tests also cover mismatched
 histories, a missing live register, concurrent retries and failed commits.
 For a focused local test, omit the flag.
 
+### Compare another installation
+
+Keep a trusted JSON report from the selected candidate outside the repository.
+To compare a second clean checkout of that revision, use the actual path to
+the report. The example assumes the file is one directory above the checkout.
+
+```fish
+python -I tools/verify_release.py --compare ../reference.json
+```
+
+The comparison checks the full commit and tree before installation. If a
+local mirror has a different commit for the same tree, the supplied report
+can identify the published commit in `provenance.branch_commit`. Verify that
+mapping independently before using it. The script then compares the pass
+and skip counts, checks and every measured row. The OS and package versions
+can differ. The comparison uses a local reference and cannot authenticate
+its source. A mismatch exits unsuccessfully without printing a success report.
+
+Use `--fish` to run each installed demo through Fish without loading shell
+configuration. For a **CachyOS** rehearsal in Fish, use the stricter command
+below. Choose a new output filename. Fish's `>?` refuses to overwrite a file.
+
+```fish
+python -I tools/verify_release.py --cachyos-fish --compare ../reference.json >? ../target.json
+```
+
+Check the exit status before using the output. A failed command can leave
+an empty file. A successful target report includes `os` set to `cachyos`,
+the actual `demo_shell` version and `reference_matched` set to true. These
+fields describe the running environment. They cannot identify the computer.
+
 ### Read the measured results
 
 To repeat a single experiment, add `--json` to any of the five demo commands.
@@ -130,6 +163,7 @@ look under `observations` for these results.
 | --- | --- |
 | `demo` and `https-demo` | The final `sent` value is 41. Its decision is `retry`, but `register.sequence` is 42 and `register.count` is 2. |
 | `restart-demo` | A lost reply and a restart both show one write. The restart has no delivery, so `sent` is null. After 42, the retry, sequence 43 reusing the ID of 41 and late 40 all leave two writes. |
+| `restart-desk` and `restart-register` | The second row names the single worker replaced. The other five decisions and all six register snapshots match `restart-demo`. |
 | `attacks` | Compare each expected reason with the observed reason. Check that the **separate** register stays at 41 with one write for all eight cases. |
 | `orders` | Every row records the arrival order, each final sequence and both write counts. The register writes only when the arriving sequence exceeds every earlier one. |
 
@@ -142,6 +176,8 @@ machine running the command. It cannot certify a different installation.
 ```fish
 .venv/bin/python -m hookpraman demo
 .venv/bin/python -m hookpraman restart-demo
+.venv/bin/python -m hookpraman restart-demo --only desk
+.venv/bin/python -m hookpraman restart-demo --only register
 .venv/bin/python -m hookpraman attacks
 .venv/bin/python -m hookpraman orders
 .venv/bin/python -m pytest -q
@@ -151,7 +187,9 @@ machine running the command. It cannot certify a different installation.
 
 - **restart-demo** discards the first successful HTTPS response before the desk
   reads it. It stops and restarts both processes, sends 42, retries 41 and checks
-  that a conflicting ID and an unseen 40 are rejected. Expect two committed rows.
+  that a conflicting ID and an unseen 40 are rejected. With `--only desk` or
+  `--only register`, the other process remains up. Each experiment checks
+  the process IDs and ends with two committed rows.
 - **demo** reopens SQLite before each delivery and re-encrypts the original signed event.
 - **https-demo** starts the two services, checks their health, requires publisher
   authorisation and verifies 41, 42, 41 with real TLS connections.

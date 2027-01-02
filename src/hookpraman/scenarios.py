@@ -1,6 +1,7 @@
 """Repeatable local experiments. Fail the command if an assertion is violated."""
 
 from dataclasses import asdict, dataclass, replace
+from functools import partial
 from itertools import permutations
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -162,24 +163,24 @@ def evaluation(folder: Path) -> list[str]:
     return rows
 
 
-def run(name: str) -> list[str]:
+def run(name: str, only: str = "both") -> list[str]:
     with TemporaryDirectory(prefix="hookpraman-") as folder:
         return {
             "demo": demo,
             "attacks": attacks,
             "orders": evaluation,
             "https-demo": https_demo,
-            "restart-demo": restart_demo,
+            "restart-demo": partial(restart_demo, only=only),
         }[name](Path(folder))
 
 
-def observations(name: str) -> list[dict]:
+def observations(name: str, only: str = "both") -> list[dict]:
     """Export only the measured demo fields. Never serialise a service or signed event."""
     with TemporaryDirectory(prefix="hookpraman-") as folder:
         experiment, count = {
             "demo": (delivery_steps, 3),
             "https-demo": (https_steps, 3),
-            "restart-demo": (recovery_steps, 6),
+            "restart-demo": (partial(recovery_steps, only=only), 6),
             "attacks": (rejection_checks, 8),
             "orders": (orders, 6),
         }[name]

@@ -22,6 +22,19 @@ class RequiredIntegration:
             "tests/test_checkpoint.py::test_earlier_versions_cannot_undo_revocation",
             "tests/test_checkpoint.py::test_checkpoint_failure_rolls_back_receipt",
             "tests/test_checkpoint.py::test_parallel_retry_and_read_only_history",
+            "tests/test_services.py::test_only_one_reply_is_lost",
+            "tests/test_observations.py::test_single_worker_recovery[register]",
+            "tests/test_observations.py::test_single_worker_recovery[desk]",
+            "tests/test_admission.py::test_expired_while_waiting",
+            *{
+                f"tests/test_admission.py::test_revoked_while_waiting[{ca}-{number}]"
+                for ca in ("issuer", "root")
+                for number in (41, 42)
+            },
+            *{
+                f"tests/test_admission.py::test_refusal_keeps_new_floor[{condition}]"
+                for condition in ("revoked", "late", "missing_peer")
+            },
             "tests/test_https.py::test_https_services",
             "tests/test_services.py::test_lost_reply_after_restart",
             "tests/test_services.py::test_supervisor_error_stops_workers",

@@ -70,10 +70,11 @@ a new signature.
    AES-256-GCM encrypts the certificate, signature and event. The route and complete
    header are additional authenticated data. The public-key operation establishes a
    short secret and symmetric encryption handles the full payload with authentication.
-3. The college checks its configured key and certificate, authenticates the encrypted
-   message, validates the signer, verifies the original bytes and checks the college
-   and asset grant. Both new and repeated messages pass through these checks.
-4. SQLite obtains a writer lock before reading. An existing provider, college and event ID
+3. The college authenticates the encrypted envelope before taking a database lock.
+   Once SQLite grants the writer lock, the receiver reads the current revocation lists,
+   samples the clock, validates its own identity and the signer, verifies the exact bytes
+   and checks the college and asset grant. A retry goes through the same checks.
+4. The same transaction checks receipts. An existing provider, college and event ID
    with matching SHA-256 event digest returns its earlier outcome. A different digest
    under the same ID is a conflict. For a new ID the sequence must exceed the highest
    stored value for that provider, college and asset. One committed row stores the event
@@ -98,14 +99,23 @@ storage failure. It omits detailed validation failures from HTTP responses.
 The publisher exposes `POST /demo/{sequence}` to a local driver with a
 per-launch bearer secret. The original `https-demo` uses an in-memory pair and
 temporary TLS files. In `console` and `restart-demo` each service runs in a
-separate spawned process. The supervisor releases an already bound loopback
-socket to each server and waits for HTTPS health responses. Each spawned
+separate spawned process. The supervisor keeps a loopback socket bound for
+each service, passes a copy to its worker and waits for HTTPS health responses.
+Replacing a worker preserves the address used by its peer. Each spawned
 worker listens on a one-way control pipe. The supervisor closes the desk
 writer first, joins the desk, then closes the register writer and joins the
 register. This avoids named semaphores for shutdown. Each client trusts
 only the provisioned TLS leaf for that service and checks the IP SAN. TLS
 certificates last one day. The application CRL checks apply to message and
 console identities. They do not perform TLS revocation checking.
+
+The lost-reply experiment drops the first successful register response once
+per initial desk, after commit. The supervisor can replace either worker
+independently or both in sequence. Replacing the desk also changes its bearer
+secret and tests that the previous one receives HTTP 403. Replacing only the
+register exercises the existing desk and its HTTPS client. The experiment
+submits no deliveries during replacement. It measures controlled restarts,
+without claiming continuous availability or recovery from a power cut.
 
 ## Stored identities and revocation
 
@@ -127,15 +137,21 @@ certificate. AES-GCM protects the original signed outbox, with the fixture numbe
 bound as additional data. Retrying restores and verifies the original bytes,
 then seals them in a fresh delivery envelope.
 
-A separate SQLite transaction records the highest signed CRL number and digest
+The version database records the highest signed CRL number and digest
 seen for each CA fingerprint. The lab requires full, numbered CRLs. It verifies
 issuer, signature and freshness before accepting an advance. An older number
 or a different list under an existing number fails closed. A newly learned
 revocation persists even if the leaf subsequently fails.
 
+A request waiting for the register lock cannot rely on a trust decision it
+made before waiting. The register refreshes trust inside the receipt transaction.
+This orders the decision against concurrent updates to the remembered CRL
+versions. A file published after that refresh is evaluated on the next refresh.
+The desk and console also refresh trust for their own operations.
+
 The two lists can arrive at different times. While holding the SQLite writer
 lock, the store checks each list independently and commits every valid advance
-before reporting a list error. A missing, stale or conflicting companion list
+before reporting a policy refusal, including a list error. A missing, stale or conflicting companion list
 blocks verification of the pair. Restoring the companion cannot make a previous
 version of the other list acceptable again. Database failure still aborts the
 transaction and stops verification. A missing version database requires recovery.

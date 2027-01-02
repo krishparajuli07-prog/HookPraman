@@ -78,3 +78,15 @@ def test_supervisor_error_stops_workers(tmp_path: Path):
         raise RuntimeError("stop rehearsal")
     assert set(pair.pids).isdisjoint(p.pid for p in multiprocessing.active_children())
     assert pair.state() == Snapshot(41, "available", 1)
+
+
+def test_only_one_reply_is_lost(tmp_path):
+    """A lost acknowledgement cannot disable every later delivery by the same desk."""
+    data, master = tmp_path / "state", secrets.token_bytes(32)
+    provision(data, tmp_path / "ca", master, secrets.token_bytes(32))
+    with services(data, master, lose_reply=True) as pair:
+        assert pair.send(41).status_code == 502
+        assert pair.state() == Snapshot(41, "available", 1)
+        assert pair.send(42).status_code == 200
+        assert pair.send(41).json()["delivery"] == "retry"
+        assert pair.state() == Snapshot(42, "out_of_service", 2)

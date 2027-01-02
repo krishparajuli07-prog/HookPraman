@@ -36,9 +36,18 @@ def _client(data: Path, role: str, **options) -> httpx.Client:
     return httpx.Client(verify=ctx, timeout=5, trust_env=False, **options)
 
 
-def _drop_ack(response: httpx.Response) -> None:
-    """Test-only fault. Discard the first successful reply before the desk reads it."""
-    if response.status_code == 200:
+class _DropFirstAck:
+    """Test-only fault scoped to the first successful response of one desk."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.pending = True
+
+    def __call__(self, response: httpx.Response) -> None:
+        with self.lock:
+            if response.status_code != 200 or not self.pending:
+                return
+            self.pending = False
         response.close()
         raise httpx.ReadError("simulated lost reply", request=response.request)
 
@@ -61,12 +70,12 @@ def _worker(data: Path, role: str, secret: bytes, sock, stop, destination, token
                 recipient,
                 trust,
                 Register(data, persistent=True),
-                store.trust,
+                store.trust_locked,
             )
             app = create_app(receiver)
         else:
             # The hook is installed only for the controlled recovery experiment.
-            hooks = [_drop_ack] if lose_reply else []
+            hooks = [_DropFirstAck()] if lose_reply else []
             client = stack.enter_context(_client(data, "register", event_hooks={"response": hooks}))
             snapshots = {n: store.snapshot(n, secret) for n in (40, 41, 42)}
             app = _publisher(destination, client, token, snapshots, trust, recipient, store.trust)
@@ -97,11 +106,18 @@ def _worker(data: Path, role: str, secret: bytes, sock, stop, destination, token
 
 
 @contextmanager
-def _process(data: Path, role: str, secret: bytes, destination=None, token=None, lose_reply=False):
+def _process(
+    data: Path,
+    role: str,
+    secret: bytes,
+    sock: socket.socket,
+    destination=None,
+    token=None,
+    lose_reply=False,
+):
     ctx = multiprocessing.get_context("spawn")
     reader, writer = ctx.Pipe(duplex=False)
-    with reader, writer, socket.socket() as sock, _client(data, role) as client:
-        sock.bind(("127.0.0.1", 0))
+    with reader, writer, _client(data, role) as client:
         url = f"https://127.0.0.1:{sock.getsockname()[1]}"
         proc = ctx.Process(
             target=_worker,
@@ -156,18 +172,60 @@ class Services:
 
 
 @contextmanager
-def services(data: Path, master: bytes, *, lose_reply: bool = False) -> Iterator[Services]:
-    """The supervisor retains the master and never needs the CA keys."""
+def _supervisor(data: Path, master: bytes):
+    """Keep loopback sockets bound across controlled worker replacement."""
     private_key(data, "register", derive(master, "register"))
-    # Reject incomplete history before spawning children or publishing a URL.
     Store(data).trust()
     Register(data, persistent=True).current(TECH.organisation, COLLEGE.organisation, "L-07")
-    token = secrets.token_urlsafe(32)
     with (
-        _process(data, "register", derive(master, "register")) as (register, rpid),
-        _process(data, "desk", derive(master, "desk"), register, token, lose_reply) as (desk, dpid),
+        socket.socket() as register_socket,
+        socket.socket() as desk_socket,
+        ExitStack() as register_stack,
+        ExitStack() as desk_stack,
     ):
-        yield Services(data, register, desk, (rpid, dpid), token)
+        register_socket.bind(("127.0.0.1", 0))
+        desk_socket.bind(("127.0.0.1", 0))
+        active: Services | None = None
+
+        def launch(only: str = "both", *, lose_reply: bool = False) -> Services:
+            nonlocal active
+            if only not in ("both", "register", "desk") or (active is None and only != "both"):
+                raise ValueError("invalid worker selection")
+            if only != "register":
+                desk_stack.close()
+            if active is None or only != "desk":
+                register_stack.close()
+                register, rpid = register_stack.enter_context(
+                    _process(data, "register", derive(master, "register"), register_socket)
+                )
+            else:
+                register, rpid = active.register, active.pids[0]
+            if active is None or only != "register":
+                token = secrets.token_urlsafe(32)
+                desk, dpid = desk_stack.enter_context(
+                    _process(
+                        data,
+                        "desk",
+                        derive(master, "desk"),
+                        desk_socket,
+                        register,
+                        token,
+                        lose_reply,
+                    )
+                )
+            else:
+                desk, dpid, token = active.desk, active.pids[1], active.token
+            active = Services(data, register, desk, (rpid, dpid), token)
+            return active
+
+        yield launch
+
+
+@contextmanager
+def services(data: Path, master: bytes, *, lose_reply: bool = False) -> Iterator[Services]:
+    """The supervisor retains the master and never needs the CA keys."""
+    with _supervisor(data, master) as launch:
+        yield launch(lose_reply=lose_reply)
 
 
 def _conflict(pair: Services, master: bytes) -> int:
@@ -189,24 +247,34 @@ def _conflict(pair: Services, master: bytes) -> int:
         return response.status_code
 
 
-def recovery_steps(folder: Path) -> list[Delivery]:
+def recovery_steps(folder: Path, only: str = "both") -> list[Delivery]:
     """Inject an acknowledgement loss and observe each committed state after recovery."""
     data = folder / "online"
     master = secrets.token_bytes(32)
     provision(data, folder / "offline", master, secrets.token_bytes(32))
     rows = []
     initial = Snapshot(41, "available", 1)
-    with services(data, master, lose_reply=True) as first:
+    with _supervisor(data, master) as launch:
+        first = launch(lose_reply=True)
         result = first.send(41)
         current = first.state()
         if result.status_code != 502 or current != initial:
             raise RuntimeError("lost acknowledgement did not follow a committed write")
         rows.append(Delivery(41, "reply lost", current))
-    with services(data, master) as second:
+        second = launch(only)
         current = second.state()
-        if set(first.pids) & set(second.pids) or current != initial:
+        changed = {
+            role
+            for role, old, new in zip(("register", "desk"), first.pids, second.pids, strict=True)
+            if old != new
+        }
+        requested = {"register", "desk"} if only == "both" else {only}
+        if changed != requested or current != initial:
             raise RuntimeError("process restart failed")
-        rows.append(Delivery(None, "HTTPS restarted", current))
+        if "desk" in changed and first.send(41).status_code != 403:
+            raise RuntimeError("previous desk authorisation still valid")
+        label = "HTTPS" if only == "both" else only
+        rows.append(Delivery(None, f"{label} restarted", current))
         expected = Snapshot(42, "out_of_service", 2)
         for n, decision in ((42, "new"), (41, "retry")):
             receipt = second.send(n).raise_for_status().json()
@@ -236,5 +304,5 @@ def recovery_steps(folder: Path) -> list[Delivery]:
     return rows
 
 
-def restart_demo(folder: Path) -> list[str]:
-    return [row.line() for row in recovery_steps(folder)]
+def restart_demo(folder: Path, only: str = "both") -> list[str]:
+    return [row.line() for row in recovery_steps(folder, only)]

@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>HookPraman · Repair register</title>
+    <link rel="stylesheet" href="/static/console.css" />
+    <script defer src="/static/console.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap bar">
+        <div class="brand">
+          <svg width="33" height="37" viewBox="0 0 36 40" fill="none" aria-hidden="true">
+            <path d="M18 2 33 8v11q0 11-15 19Q3 30 3 19V8Z" stroke="#81e5c5" stroke-width="3" />
+            <path d="m10 19 6 6 11-12" stroke="white" stroke-width="3.5" /></svg
+          >HookPraman
+        </div>
+        <div class="meta">
+          <span id="user">Local security lab</span><button id="logout" hidden>Sign out</button>
+        </div>
+      </div>
+    </header>
+    <main class="wrap">
+      <form id="login" class="panel">
+        <div class="kicker">College repair register</div>
+        <h1>Open your workspace</h1>
+        <p>
+          Enter the repair desk or manager code from the terminal. Your code stays in this tab until
+          you leave.
+        </p>
+        <label for="code">Access code</label>
+        <input id="code" type="password" required autocomplete="off" spellcheck="false" />
+        <button class="primary">Continue <span>→</span></button>
+        <p id="error" role="alert"></p>
+      </form>
+      <div id="workspace" hidden>
+        <div class="heading">
+          <div>
+            <div class="kicker">College operations &nbsp; / &nbsp; Equipment</div>
+            <h1 id="title">Repair desk</h1>
+          </div>
+          <span id="sync" role="status">Connecting</span>
+        </div>
+        <div class="grid">
+          <div>
+            <section id="asset">
+              <div>
+                <div class="kicker">Laptop &nbsp; / &nbsp; L-07</div>
+                <h2 id="status">Awaiting update</h2>
+                <div class="stats">
+                  <div>Current sequence<strong id="sequence">—</strong></div>
+                  <div>Committed writes<strong id="count">0</strong></div>
+                </div>
+              </div>
+              <svg
+                viewBox="0 0 225 174"
+                aria-hidden="true"
+                class="laptop"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.2"
+                stroke-linejoin="round"
+              >
+                <g transform="translate(2 2)">
+                  <path
+                    opacity=".32"
+                    stroke-dasharray="3 5"
+                    d="M0 84h32m163 0h30M109 0v17m0 136v18"
+                  />
+                  <path d="M36 120V32q0-9 9-9h134q9 0 9 9v88M36 120h152l23 23H13Z" fill="#163f46" />
+                  <path d="M45 111V33h134v78ZM13 143v6h198v-6M97 134h30" stroke-width="1.6" />
+                  <path d="m112 44 24 9v17q0 18-24 30-24-12-24-30V53Z" fill="#285958" />
+                  <path id="symbol" d="M101 70h22" stroke-width="4" stroke-linecap="round" />
+                </g>
+              </svg>
+            </section>
+            <section class="panel" id="register">
+              <div class="panel-title">
+                <h2>Accepted updates</h2>
+                <span>Newest first</span>
+              </div>
+              <div id="empty">No updates yet. The first verified delivery will appear here.</div>
+              <table id="table" hidden>
+                <thead>
+                  <tr>
+                    <th>Seq.</th>
+                    <th>Event ID</th>
+                    <th>Recorded status</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </section>
+          </div>
+          <div>
+            <section id="publisher" class="panel">
+              <h2>Send a repair update</h2>
+              <p>Each delivery encrypts the original signed event again.</p>
+              <div id="choices">
+                <button data-send="41"><b>41</b> Available <span>Send →</span></button>
+                <button data-send="42"><b>42</b> Out of service <span>Send →</span></button>
+                <button data-send="40"><b>40</b> Under repair <span>Send →</span></button>
+              </div>
+              <div id="decision" aria-live="polite">
+                <b>Try a delayed retry</b>
+                <div>Send 41, then 42, then 41 again. Check which status remains current.</div>
+              </div>
+            </section>
+            <section id="review" class="panel" hidden>
+              <div class="kicker">Manager access</div>
+              <h2>Read-only register</h2>
+              <p>
+                The latest accepted sequence sets the laptop's status. An older receipt cannot
+                restore an earlier status.
+              </p>
+              <hr />
+              <h3>What to check</h3>
+              <p>
+                When the desk retries 41 after 42, the register should still show two writes and the
+                laptop should stay out of service.
+              </p>
+            </section>
+            <section class="panel" id="identity">
+              <div class="kicker">Certificate path</div>
+              <ol>
+                <li>HookPraman Lab Root</li>
+                <li>HookPraman Issuer</li>
+                <li id="leaf"></li>
+              </ol>
+            </section>
+          </div>
+        </div>
+        <section class="panel" id="lab">
+          <div class="panel-title">
+            <div>
+              <h2>Security checks</h2>
+              <p>Eight rejection tests run on a separate register.</p>
+            </div>
+            <button id="checks" class="primary">Run checks</button>
+          </div>
+          <div id="results" aria-live="polite"></div>
+        </section>
+        <footer>Fictional records &nbsp; · &nbsp; Local demonstration &nbsp; · &nbsp; L-07</footer>
+      </div>
+    </main>
+  </body>
+</html>

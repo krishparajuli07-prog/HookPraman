@@ -14,8 +14,8 @@ See the [progress tracker](https://github.com/krishparajuli07-prog/HookPraman/is
 
 - [x] Generate a root, issuer and role-specific leaves. Check paths, roles and CRLs.
 - [x] Protect temporary TLS keys, test revocation and accept a replacement signing key.
-- [ ] Provision persistent encrypted application keys with separate offline root custody.
-- [ ] Persist signed CRLs and protect against an older, still-valid list replacing a newer one.
+- [x] Provision persistent encrypted application keys with a separate, detachable CA directory.
+- [x] Persist signed CRLs and protect against an older, still-valid list replacing a newer one.
 
 ## 3. Signatures and confidentiality
 
@@ -28,18 +28,18 @@ See the [progress tracker](https://github.com/krishparajuli07-prog/HookPraman/is
 - [x] Exchange updates over verified loopback HTTPS between two FastAPI applications.
 - [x] Check grants, reject old or conflicting updates and commit retries only once.
 - [x] Reopen the database and verify the prior receipt with the original keys.
-- [ ] Restart separate service processes using the same provisioned identities and stored events.
+- [x] Restart separate service processes using the same provisioned identities and stored events.
 
 ## 5. Security experiments and recovery
 
 - [x] Run the five mandatory experiments and check the actual rejection reason and state.
 - [x] Exercise key replacement, concurrency, issuer revocation and forced rollback.
-- [ ] Repeat the lost-reply experiment with an actual service process restart.
+- [x] Repeat the lost-reply experiment with an actual service process restart.
 
 ## 6. User interface and continuous integration
 
 - [x] Provide terminal demonstrations and a CI workflow with a mandatory HTTPS test.
-- [ ] Build the repair desk and the read-only manager view.
+- [x] Build the repair desk and the read-only manager view.
 - [x] Record a passing hosted GitHub Actions run. [Run #1](https://github.com/krishparajuli07-prog/HookPraman/actions/runs/50820333988) passed all 49 tests.
 
 ## 7. Evaluation and report

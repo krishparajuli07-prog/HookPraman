@@ -28,3 +28,31 @@ jobs:
           python -m hookpraman https-demo
           python -m hookpraman attacks
           python -m hookpraman orders
+
+  fish-release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Install Fish on the temporary Ubuntu runner
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends fish
+      - name: Rehearse the clean package and launch all demos in Fish
+        run: |
+          python -I tools/verify_release.py --fish > "$RUNNER_TEMP/release.json"
+          python -I - "$RUNNER_TEMP/release.json" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+          report = json.loads(Path(sys.argv[1]).read_text())
+          print(report["commit"], report["tree"], report["os"], report["demo_shell"])
+          print(report["passed"], "passed,", report["skipped"], "skipped")
+          for name, rows in report["observations"].items():
+              print(name, len(rows), "observations")
+          PY

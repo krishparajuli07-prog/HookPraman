@@ -1,4 +1,4 @@
-"""FastAPI adapter. Run via ASGI tests until local HTTPS provisioning is ready."""
+"""FastAPI adapter. Bound input, redact failures and expose only receipts."""
 
 import sqlite3
 from dataclasses import asdict
@@ -34,7 +34,7 @@ def create_app(receiver: Receiver) -> FastAPI:
         except Rejected:
             # No certificate details, reason oracle or decrypted input over HTTP.
             raise HTTPException(400, "delivery rejected") from None
-        except sqlite3.Error:
+        except (sqlite3.Error, OSError):
             raise HTTPException(503, "register unavailable") from None
         return asdict(receipt)
 
